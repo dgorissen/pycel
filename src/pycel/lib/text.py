@@ -537,10 +537,12 @@ def right(text, num_chars=1):
 
     if num_chars < 0:
         return VALUE_ERROR
-    elif num_chars == 0:
+
+    num_chars = int(num_chars)
+    if num_chars == 0:
         return ''
     else:
-        return str(text)[-int(num_chars):]
+        return str(text)[-num_chars:]
 
 
 # def rightb(text):
