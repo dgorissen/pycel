@@ -246,6 +246,12 @@ def test_replace(expected, old_text, start_num, num_chars, new_text):
         ('abcd', 2, 'cd'),
         ('abcd', 1, 'd'),
         ('abcd', 0, ''),
+        ('abcd', 0.5, ''),
+        ('abcd', 0.99, ''),
+        ('abcd', 1.5, 'd'),
+        ('abcd', 2.9, 'cd'),
+        ('abcd', '0.5', ''),
+        (123, 0.5, ''),
 
         (1234.1, 2, '.1'),
 
@@ -253,6 +259,7 @@ def test_replace(expected, old_text, start_num, num_chars, new_text):
         (False, 2, 'SE'),
 
         ('abcd', -1, VALUE_ERROR),
+        ('abcd', -0.5, VALUE_ERROR),
         ('abcd', 'x', VALUE_ERROR),
         (VALUE_ERROR, 1, VALUE_ERROR),
         ('abcd', VALUE_ERROR, VALUE_ERROR),
