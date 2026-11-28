@@ -136,6 +136,11 @@ def apply_meta(f, meta=None, name_space=None):
                 ref_params = set()
             f = refs_wrapper(f, name_space, ref_params)
 
+    elif name_space and '_R_' in name_space:
+        # functions without metadata still need references (e.g. the
+        # results of OFFSET or INDIRECT) turned into their values
+        f = refs_wrapper(f, name_space, set())
+
     return f, meta
 
 

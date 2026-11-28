@@ -689,6 +689,20 @@ def test_structured_ref(excel_compiler):
     assert 20 == excel_compiler.evaluate(output_addrs[0])
 
 
+def test_offset_and_indirect_ranges_in_plain_functions():
+    wb = Workbook()
+    ws = wb.active
+    for row, value in enumerate((10, 20, 30, 40, 50), start=1):
+        ws.cell(row, 1, value)
+    ws['B1'] = '=SUM(OFFSET(A1,0,0,3,1))'
+    ws['B2'] = '=AVERAGE(OFFSET(A1,0,0,3,1))'
+    ws['B3'] = '=SUM(INDIRECT("A1:A3"))'
+    ws['B4'] = '=SUMIF(OFFSET(A1,0,0,3,1),">10")'
+    excel_compiler = ExcelCompiler(excel=wb)
+
+    assert (60, 20, 60, 50) == excel_compiler.evaluate('Sheet!B1:B4')
+
+
 def test_multi_area_range_defined_name():
 
     wb = Workbook()
