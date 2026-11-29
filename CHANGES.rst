@@ -57,6 +57,8 @@ Fixed
 * Fixed NPV() to return #DIV/0! for a rate of -1
 * Fixed NOT() to work element-wise on ranges and arrays
 * Fixed RIGHT() to return an empty string for num_chars between 0 and 1
+* Fixed FACT() and FACTDOUBLE() to return #NUM! when the result overflows a
+  double, and FACTDOUBLE() to stop wrapping around in int64 from 34
 
 Security
 --------

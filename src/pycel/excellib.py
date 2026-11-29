@@ -138,7 +138,10 @@ def even(value):
 def fact(value):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   fact-function-ca8588c2-15f2-41c0-8e8c-c11bd471a4f3
-    return math.factorial(int(value)) if value >= 0 else NUM_ERROR
+    # 171! and up overflow a double, so Excel returns #NUM!
+    if not 0 <= value < 171:
+        return NUM_ERROR
+    return math.factorial(int(value))
 
 
 @excel_helper(cse_params=-1)
@@ -150,10 +153,15 @@ def factdouble(value):
     value = coerce_to_number(value, convert_all=True)
     if isinstance(value, str):
         return VALUE_ERROR
-    if value < 0:
+    # 301!! and up overflow a double, so Excel returns #NUM!
+    if not 0 <= value < 301:
         return NUM_ERROR
 
-    return np.sum(np.prod(range(int(value), 0, -2), axis=0))
+    # multiply as Python ints: np.prod() wraps around in int64 from 34!!
+    result = 1
+    for factor in range(int(value), 0, -2):
+        result *= factor
+    return result
 
 
 @excel_math_func
