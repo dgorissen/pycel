@@ -215,13 +215,20 @@ def test_even_odd_sign(_sign, _odd, _even, value):
         (120, 5.1),
         (1, True),
         (1, False),
+        (7.257415615308004e+306, 170),
+        (7.257415615308004e+306, 170.9),
+        (NUM_ERROR, 171),
+        (NUM_ERROR, 1e20),
         (VALUE_ERROR, 'AA'),
         (NUM_ERROR, -1),
         (DIV0, DIV0),
     )
 )
 def test_fact(result, number):
-    assert fact(number) == result
+    if isinstance(result, float):
+        assert fact(number) == pytest.approx(result)
+    else:
+        assert fact(number) == result
 
 
 @pytest.mark.parametrize(
@@ -233,6 +240,12 @@ def test_fact(result, number):
         (3, 3),
         (8, 4.9),
         (15, 5.1),
+        (6332659870762850625, 33),
+        (46620662575398912000, 34),
+        (8.154414069380598e+307, 300),
+        (8.154414069380598e+307, 300.5),
+        (NUM_ERROR, 301),
+        (NUM_ERROR, 1e20),
         (VALUE_ERROR, True),
         (VALUE_ERROR, False),
         (VALUE_ERROR, 'AA'),
@@ -241,7 +254,10 @@ def test_fact(result, number):
     )
 )
 def test_factdouble(result, number):
-    assert factdouble(number) == result
+    if isinstance(result, float):
+        assert factdouble(number) == pytest.approx(result)
+    else:
+        assert factdouble(number) == result
 
 
 @pytest.mark.parametrize(
