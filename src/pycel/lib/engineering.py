@@ -127,11 +127,20 @@ bin2hex = functools.partial(_base2base, base_in=2, base_out=16)
 bin2oct = functools.partial(_base2base, base_in=2, base_out=8)
 
 
+def _bit_arg(value):
+    # The bit functions take whole numbers from 0 to 2**48 - 1;
+    # anything else, including a fraction, is #NUM!
+    if not 0 <= value < 2 ** 48 or value != int(value):
+        return None
+    return int(value)
+
+
 @excel_math_func
 def bitand(op_x, op_y):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitand-function-8a2be3d7-91c3-4b48-9517-64548008563a
-    if op_x < 0 or op_y < 0:
+    op_x, op_y = _bit_arg(op_x), _bit_arg(op_y)
+    if op_x is None or op_y is None:
         return NUM_ERROR
     return op_x & op_y
 
@@ -140,7 +149,9 @@ def bitand(op_x, op_y):
 def bitlshift(number, pos):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitlshift-function-c55bb27e-cacd-4c7c-b258-d80861a03c9c
-    if number < 0 or abs(pos) > 53 or number >= 2**48:
+    number = _bit_arg(number)
+    pos = int(pos)
+    if number is None or abs(pos) > 53:
         return NUM_ERROR
     if pos < 0:
         return bitrshift(number, abs(pos))
@@ -151,7 +162,8 @@ def bitlshift(number, pos):
 def bitor(op_x, op_y):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitor-function-f6ead5c8-5b98-4c9e-9053-8ad5234919b2
-    if op_x < 0 or op_y < 0:
+    op_x, op_y = _bit_arg(op_x), _bit_arg(op_y)
+    if op_x is None or op_y is None:
         return NUM_ERROR
     return op_x | op_y
 
@@ -160,7 +172,9 @@ def bitor(op_x, op_y):
 def bitrshift(number, pos):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitrshift-function-274d6996-f42c-4743-abdb-4ff95351222c
-    if number < 0 or abs(pos) > 53 or number >= 2 ** 48:
+    number = _bit_arg(number)
+    pos = int(pos)
+    if number is None or abs(pos) > 53:
         return NUM_ERROR
     if pos < 0:
         return bitlshift(number, abs(pos))
@@ -171,7 +185,8 @@ def bitrshift(number, pos):
 def bitxor(op_x, op_y):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitxor-function-c81306a1-03f9-4e89-85ac-b86c3cba10e4
-    if op_x < 0 or op_y < 0:
+    op_x, op_y = _bit_arg(op_x), _bit_arg(op_y)
+    if op_x is None or op_y is None:
         return NUM_ERROR
     return op_x ^ op_y
 

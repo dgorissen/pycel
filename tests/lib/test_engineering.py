@@ -213,6 +213,13 @@ def test_base2base_errors(value):
         (1, NUM_ERROR, NUM_ERROR),
         (-1, 1, NUM_ERROR),
         (1, -1, NUM_ERROR),
+        (2.0, 3, 2),
+        (2**48 - 1, 1, 1),
+        (1.5, 1, NUM_ERROR),
+        (1, 1.5, NUM_ERROR),
+        (1e-10, 1, NUM_ERROR),
+        (2**48, 1, NUM_ERROR),
+        (1, 2**48, NUM_ERROR),
     )
 )
 def test_bitand(op_x, op_y, expected):
@@ -230,6 +237,11 @@ def test_bitand(op_x, op_y, expected):
         (2**48, 0, NUM_ERROR),
         (6, 54, NUM_ERROR),
         (6, -54, NUM_ERROR),
+        (1.5, 1, NUM_ERROR),
+        (1, 1.5, 2),
+        (6, -1.5, 3),
+        (1, -1.9, 0),
+        (7, 0.5, 7),
     )
 )
 def test_bitlshift(number, pos, expected):
@@ -242,6 +254,11 @@ def test_bitlshift(number, pos, expected):
         (1, 2, 3),
         (-1, 1, NUM_ERROR),
         (1, -1, NUM_ERROR),
+        (2**48 - 1, 1, 2**48 - 1),
+        (1.5, 1, NUM_ERROR),
+        (1, 1.5, NUM_ERROR),
+        (2**48, 1, NUM_ERROR),
+        (1, 2**48, NUM_ERROR),
     )
 )
 def test_bitor(op_x, op_y, expected):
@@ -259,6 +276,12 @@ def test_bitor(op_x, op_y, expected):
         (2**48, 0, NUM_ERROR),
         (6, 54, NUM_ERROR),
         (6, -54, NUM_ERROR),
+        (1.5, 1, NUM_ERROR),
+        (3.0000000001, 1, NUM_ERROR),
+        (1, 1.5, 0),
+        (6, -1.5, 12),
+        (1, -1.9, 2),
+        (7, -0.5, 7),
     )
 )
 def test_bitrshift(number, pos, expected):
@@ -271,6 +294,11 @@ def test_bitrshift(number, pos, expected):
         (1, 3, 2),
         (-1, 1, NUM_ERROR),
         (1, -1, NUM_ERROR),
+        (2**48 - 1, 1, 2**48 - 2),
+        (1.5, 1, NUM_ERROR),
+        (1, 1.5, NUM_ERROR),
+        (2**48, 1, NUM_ERROR),
+        (1, 2**48, NUM_ERROR),
     )
 )
 def test_bitxor(op_x, op_y, expected):
