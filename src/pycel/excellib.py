@@ -289,10 +289,7 @@ def round_(number, num_digits=0):
 
     num_digits = int(num_digits)
     if num_digits >= 0:  # round to the right side of the point
-        return float(Decimal(repr(number)).quantize(
-            Decimal(repr(pow(10, -num_digits))),
-            rounding=ROUND_HALF_UP
-        ))
+        return _round(number, num_digits, rounding=ROUND_HALF_UP)
         # see https://docs.python.org/2/library/functions.html#round
         # and https://gist.github.com/ejamesc/cedc886c5f36e2d075c5
 
@@ -302,8 +299,14 @@ def round_(number, num_digits=0):
 
 def _round(number, num_digits, rounding):
     num_digits = int(num_digits)
+    value = Decimal(repr(number))
+    if -value.as_tuple().exponent <= num_digits:
+        # no digits past num_digits, and quantize() would need more
+        # precision than the decimal context has for a large num_digits
+        return float(number)
     quant = Decimal(f'1E{"+-"[num_digits >= 0]}{abs(num_digits)}')
-    return float(Decimal(repr(number)).quantize(quant, rounding=rounding))
+    result = float(value.quantize(quant, rounding=rounding))
+    return NUM_ERROR if math.isinf(result) else result
 
 
 @excel_math_func
