@@ -62,6 +62,9 @@ Fixed
 * Fixed ROUND(), ROUNDDOWN() and ROUNDUP() raising decimal.InvalidOperation
   for a large num_digits (ROUND(1E+20,10)), and ROUNDUP() returning inf
   instead of #NUM! when the result overflows
+* Fixed BITLSHIFT() and BITRSHIFT() returning numbers past 48 bits instead of
+  #NUM! (BITLSHIFT(3,47)), #NUM! for 0 with a shift past 53, and a number
+  instead of 0 for a left shift of 49 to 53, all as Excel does
 
 Security
 --------

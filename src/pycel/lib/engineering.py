@@ -145,17 +145,31 @@ def bitand(op_x, op_y):
     return op_x & op_y
 
 
+def _bit_shift(number, pos):
+    # Shift left for a positive pos and right for a negative one.
+    # Excel returns 0 for 0 whatever the shift, #NUM! for a left shift
+    # whose result needs more than 48 bits, and 0 for a left shift of 49 to 53
+    number = _bit_arg(number)
+    if number is None:
+        return NUM_ERROR
+    pos = int(pos)
+    if number == 0:
+        return 0
+    if abs(pos) > 53:
+        return NUM_ERROR
+    if pos < 0:
+        return number >> -pos
+    if pos > 48:
+        return 0
+    number <<= pos
+    return number if number < 2 ** 48 else NUM_ERROR
+
+
 @excel_math_func
 def bitlshift(number, pos):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitlshift-function-c55bb27e-cacd-4c7c-b258-d80861a03c9c
-    number = _bit_arg(number)
-    pos = int(pos)
-    if number is None or abs(pos) > 53:
-        return NUM_ERROR
-    if pos < 0:
-        return bitrshift(number, abs(pos))
-    return number << pos
+    return _bit_shift(number, pos)
 
 
 @excel_math_func
@@ -172,13 +186,7 @@ def bitor(op_x, op_y):
 def bitrshift(number, pos):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitrshift-function-274d6996-f42c-4743-abdb-4ff95351222c
-    number = _bit_arg(number)
-    pos = int(pos)
-    if number is None or abs(pos) > 53:
-        return NUM_ERROR
-    if pos < 0:
-        return bitlshift(number, abs(pos))
-    return number >> pos
+    return _bit_shift(number, -int(pos))
 
 
 @excel_math_func
