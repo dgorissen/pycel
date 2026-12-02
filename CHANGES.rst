@@ -59,6 +59,9 @@ Fixed
 * Fixed RIGHT() to return an empty string for num_chars between 0 and 1
 * Fixed FACT() and FACTDOUBLE() to return #NUM! when the result overflows a
   double, and FACTDOUBLE() to stop wrapping around in int64 from 34
+* Fixed ROUND(), ROUNDDOWN() and ROUNDUP() raising decimal.InvalidOperation
+  for a large num_digits (ROUND(1E+20,10)), and ROUNDUP() returning inf
+  instead of #NUM! when the result overflows
 
 Security
 --------
