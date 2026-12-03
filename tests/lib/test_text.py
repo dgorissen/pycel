@@ -134,6 +134,9 @@ def test_find_start_num(to_find, find_in, start_num, expected):
 
         ('abcd', -1, VALUE_ERROR),
         ('abcd', 'x', VALUE_ERROR),
+        ('abcd', 'inf', VALUE_ERROR),
+        ('abcd', 'nan', VALUE_ERROR),
+        ('abcd', '1_0', VALUE_ERROR),
         (DIV0, 1, DIV0),
         ('abcd', NAME_ERROR, NAME_ERROR),
     )
@@ -512,6 +515,10 @@ def test_upper(text, expected):
         (None, 0),
         ('X', VALUE_ERROR),
         ('`1', VALUE_ERROR),
+        ('nan', VALUE_ERROR),
+        ('-inf', VALUE_ERROR),
+        ('Infinity', VALUE_ERROR),
+        ('1_000', VALUE_ERROR),
         (False, VALUE_ERROR),
         (True, VALUE_ERROR),
         (NA_ERROR, NA_ERROR),

@@ -22,6 +22,7 @@ from pycel.excelutil import (
     coerce_to_string,
     ERROR_CODES,
     flatten,
+    is_python_only_number,
     VALUE_ERROR,
 )
 from pycel.lib.date_time import DateTimeFormatter
@@ -640,6 +641,8 @@ def value(text):
         return VALUE_ERROR
     if text is None:
         return 0
+    if isinstance(text, str) and is_python_only_number(text):
+        return VALUE_ERROR
     try:
         return float(text)
     except ValueError:
