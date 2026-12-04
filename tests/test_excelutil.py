@@ -631,6 +631,9 @@ def test_multi_area_ranges(excel, ATestCell):
         ('FALSE', 'FALSE', str, False),
         (EMPTY, EMPTY, str, False),
         ((('TRUE',), ), 'TRUE', str, False),
+        ('nan', 'nan', str, False),
+        ('-inf', '-inf', str, False),
+        ('1_000', '1_000', str, False),
         (1, 1, int, True),
         (1.0, 1.0, int, True),
         (None, 0, int, True),
@@ -642,6 +645,9 @@ def test_multi_area_ranges(excel, ATestCell):
         ('FALSE', 0, int, True),
         (EMPTY, 0, int, True),
         ((('TRUE',), ), 1, int, True),
+        ('NaN', 'NaN', str, True),
+        ('Infinity', 'Infinity', str, True),
+        ('1_0.5', '1_0.5', str, True),
     )
 )
 def test_coerce_to_number(value, expected, expected_type, convert_all):
@@ -820,6 +826,10 @@ def test_array_arg(data, expected):
         (None, False),
         ('False', False),
         ('x', False),
+        ('nan', False),
+        ('+inf', False),
+        ('-Infinity', False),
+        ('1_000', False),
         (AddressCell('A1'), False),
     )
 )
@@ -1291,6 +1301,11 @@ def test_excel_cmp(lval, op, rval, expected):
         (0, 'Div', NUM_ERROR, NUM_ERROR),
 
         ('', 'BadOp', '', VALUE_ERROR),
+
+        # text that only Python reads as a number
+        ('nan', 'Add', 1, VALUE_ERROR),
+        (1, 'Mult', 'inf', VALUE_ERROR),
+        ('1_000', 'Sub', 1, VALUE_ERROR),
 
         # arrays
         (((0, 1),), 'Add', ((2, 3),), ((2, 4),)),

@@ -941,7 +941,15 @@ def uniqueify(seq):
     return tuple(x for x in seq if x not in seen and not seen.add(x))
 
 
+def is_python_only_number(text):
+    """Text that float() and int() read, but Excel does not: 1_000, nan, inf"""
+    return '_' in text or text.strip().lstrip('+-').lower() in (
+        'nan', 'inf', 'infinity')
+
+
 def is_number(value):
+    if isinstance(value, str) and is_python_only_number(value):
+        return False
     try:
         float(value)
         return True
@@ -965,6 +973,9 @@ def coerce_to_number(value, convert_all=False):
     # True and False strings become numbers
     if convert_all and value.upper() in ('TRUE', 'FALSE', EMPTY):
         return int(len(value) == 4)
+
+    if is_python_only_number(value):
+        return value
 
     try:
         if '.' not in value:

@@ -65,6 +65,9 @@ Fixed
 * Fixed BITLSHIFT() and BITRSHIFT() returning numbers past 48 bits instead of
   #NUM! (BITLSHIFT(3,47)), #NUM! for 0 with a shift past 53, and a number
   instead of 0 for a left shift of 49 to 53, all as Excel does
+* Fixed text that only Python reads as a number (``nan``, ``inf``, ``1_000``)
+  being used as a number by operators, VALUE() and number arguments, which
+  gave nan or inf, or raised OverflowError in LEFT(), instead of #VALUE!
 
 Security
 --------
