@@ -648,6 +648,17 @@ def test_multi_area_ranges(excel, ATestCell):
         ('NaN', 'NaN', str, True),
         ('Infinity', 'Infinity', str, True),
         ('1_0.5', '1_0.5', str, True),
+        ('1,000', '1,000', str, False),
+        ('12%', '12%', str, False),
+        ('1,000', 1000, float, True),
+        ('01,234.5', 1234.5, float, True),
+        ('12%', 0.12, float, True),
+        ('-$12.50', -12.5, float, True),
+        ('0,000', '0,000', str, True),
+        ('1,00', '1,00', str, True),
+        ('$5%', '$5%', str, True),
+        ('$', '$', str, True),
+        ('%', '%', str, True),
     )
 )
 def test_coerce_to_number(value, expected, expected_type, convert_all):
@@ -1306,6 +1317,13 @@ def test_excel_cmp(lval, op, rval, expected):
         ('nan', 'Add', 1, VALUE_ERROR),
         (1, 'Mult', 'inf', VALUE_ERROR),
         ('1_000', 'Sub', 1, VALUE_ERROR),
+
+        # text that Excel reads as a number, as VALUE() does
+        ('1,000', 'Add', 1, 1001),
+        (2, 'Mult', '10%', 0.2),
+        ('-$12.50', 'Sub', 1, -13.5),
+        ('0,000', 'Add', 1, VALUE_ERROR),
+        ('$5%', 'Add', 1, VALUE_ERROR),
 
         # arrays
         (((0, 1),), 'Add', ((2, 3),), ((2, 4),)),
