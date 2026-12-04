@@ -68,6 +68,10 @@ Fixed
 * Fixed text that only Python reads as a number (``nan``, ``inf``, ``1_000``)
   being used as a number by operators, VALUE() and number arguments, which
   gave nan or inf, or raised OverflowError in LEFT(), instead of #VALUE!
+* Fixed operators and number arguments to read text such as ``1,000``, ``12%``
+  and ``-$12.50`` as a number like VALUE() and Excel do (="1,000"+1 is 1001),
+  and VALUE() to return #VALUE! for ``0,000`` and for a currency sign with a
+  percent sign (``$5%``), as Excel does
 
 Security
 --------

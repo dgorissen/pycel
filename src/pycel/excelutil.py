@@ -947,6 +947,33 @@ def is_python_only_number(text):
         'nan', 'inf', 'infinity')
 
 
+# sign, currency sign, thousands separators and percent
+RE_NUMBER_TEXT = re.compile(
+    r'\s*([-+]?)(\$?)((?:0*[1-9]\d{0,2}(?:,\d{3})+|\d*)(?:\.\d*)?(?:[eE][-+]?\d+)?)'
+    r'(%?)\s*')
+
+
+def number_text_to_float(text):
+    """The number in text such as 1,234.5, 12% or -$12.50, else None
+
+    Excel reads text this way in VALUE(), in operators and in numeric
+    arguments: ="1,000"+1 is 1001 and =ROUND("12%",2) is 0.12.
+    """
+    match = RE_NUMBER_TEXT.fullmatch(text)
+    if match is None:
+        return None
+    sign, currency, number, percent = match.groups()
+    if currency and percent:
+        return None
+    try:
+        result = float(number.replace(',', ''))
+    except ValueError:
+        return None
+    if sign == '-':
+        result = -result
+    return result / 100 if percent else result
+
+
 def is_number(value):
     if isinstance(value, str) and is_python_only_number(value):
         return False
@@ -986,7 +1013,13 @@ def coerce_to_number(value, convert_all=False):
     try:
         return float(value)
     except (ValueError, TypeError):
-        return value
+        pass
+
+    if convert_all:
+        number = number_text_to_float(value)
+        if number is not None:
+            return number
+    return value
 
 
 def number_to_string(value):
