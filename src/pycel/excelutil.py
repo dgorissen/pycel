@@ -1121,6 +1121,13 @@ def criteria_parser(criteria):
         value = match.group('value')
         op = OPERATORS[criteria_operator]
 
+        if not is_number(value):
+            # Excel compares a date criteria such as ">=3/15/2024" by its serial number
+            from pycel.lib.date_time import datevalue  # date_time imports this module
+            serial_number = datevalue(value)
+            if isinstance(serial_number, int):
+                value = str(serial_number)
+
         if op == operator.eq:
 
             if is_number(value):

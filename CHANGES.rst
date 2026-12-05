@@ -50,6 +50,8 @@ Fixed
   (which is stripped under ``python -O``)
 * Fixed SUMIFS()/AVERAGEIFS()/MAXIFS()/MINIFS() to propagate error cells found
   in the aggregated range instead of raising TypeError or returning 0 (#158)
+* Fixed SUMIFS()/COUNTIF()/COUNTIFS() and the other criteria functions to
+  match a date written as text in the criteria, such as ">=3/15/2024"
 * Fixed MATCH() to ignore empty cells in the lookup array, which corrupted the
   binary search for match_type 1 (#148)
 * Fixed validate_serialized() printing the same value twice in mismatch reports
