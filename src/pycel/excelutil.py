@@ -1250,6 +1250,13 @@ class ExcelCmp(collections.namedtuple('ExcelCmp', 'cmp_type value empty')):
         return not self == other
 
 
+def round_for_compare(value):
+    """Excel compares numbers at 15 significant digits, so =0.1+0.2=0.3 is TRUE"""
+    if isinstance(value, float) and math.isfinite(value):
+        return float('%.15g' % value)
+    return value
+
+
 def build_operator_operand_fixup(capture_error_state):
 
     def array_fixup(left_op, op, right_op):
@@ -1293,8 +1300,8 @@ def build_operator_operand_fixup(capture_error_state):
             if right_op in (None, EMPTY):
                 right_op = type_cmp_value(left_op)[1]
 
-            left_op = ExcelCmp(left_op)
-            right_op = ExcelCmp(right_op)
+            left_op = ExcelCmp(round_for_compare(left_op))
+            right_op = ExcelCmp(round_for_compare(right_op))
 
         elif op == 'BitAnd':
             # use bitwise-and '&' as string concat not '+'

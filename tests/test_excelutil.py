@@ -1319,6 +1319,12 @@ def test_excel_cmp(lval, op, rval, expected):
 
         ('', 'BadOp', '', VALUE_ERROR),
 
+        # numbers compare at 15 significant digits
+        (0.1 + 0.2, 'Eq', 0.3, True),
+        (1 - 0.9, 'Eq', 0.1, True),
+        (0.1 + 0.2, 'Gt', 0.3, False),
+        (0.3, 'Eq', 0.3000000000001, False),
+
         # text that only Python reads as a number
         ('nan', 'Add', 1, VALUE_ERROR),
         (1, 'Mult', 'inf', VALUE_ERROR),

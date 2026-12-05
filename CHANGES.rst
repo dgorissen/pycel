@@ -50,6 +50,8 @@ Fixed
   (which is stripped under ``python -O``)
 * Fixed SUMIFS()/AVERAGEIFS()/MAXIFS()/MINIFS() to propagate error cells found
   in the aggregated range instead of raising TypeError or returning 0 (#158)
+* Fixed the comparison operators to compare numbers at 15 significant digits,
+  as Excel does, so ``=0.1+0.2=0.3`` is TRUE
 * Fixed SUMIFS()/COUNTIF()/COUNTIFS() and the other criteria functions to
   match a date written as text in the criteria, such as ">=3/15/2024"
 * Fixed MATCH() to ignore empty cells in the lookup array, which corrupted the
