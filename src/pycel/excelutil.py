@@ -997,9 +997,10 @@ def coerce_to_number(value, convert_all=False):
             return coerce_to_number(value[0][0], convert_all)
         return value
 
-    # True and False strings become numbers
-    if convert_all and value.upper() in ('TRUE', 'FALSE', EMPTY):
-        return int(len(value) == 4)
+    # Empty cells become 0.  TRUE and FALSE text is not a number in Excel
+    # (="TRUE"+0 is #VALUE!), only the TRUE and FALSE values are.
+    if convert_all and value == EMPTY:
+        return 0
 
     if is_python_only_number(value):
         return value
@@ -1119,6 +1120,13 @@ def criteria_parser(criteria):
         criteria_operator = match.group('oper') or ''
         value = match.group('value')
         op = OPERATORS[criteria_operator]
+
+        if not is_number(value):
+            # Excel compares a date criteria such as ">=3/15/2024" by its serial number
+            from pycel.lib.date_time import datevalue  # date_time imports this module
+            serial_number = datevalue(value)
+            if isinstance(serial_number, int):
+                value = str(serial_number)
 
         if op == operator.eq:
 
