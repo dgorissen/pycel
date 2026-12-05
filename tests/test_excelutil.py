@@ -1043,6 +1043,11 @@ def test_list_like(value, expected):
         (None, '<=b', False),
         (None, '=', True),
         (None, '<>', False),
+
+        (45366, '3/15/2024', True),
+        (45366, '>=2024-03-15', True),
+        (45365, '>=2024-03-15', False),
+        (45365, '<3/15/2024', True),
     )
 )
 def test_criteria_parser(value, criteria, expected):
