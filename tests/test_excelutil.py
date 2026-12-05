@@ -641,10 +641,11 @@ def test_multi_area_ranges(excel, ATestCell):
         ('1.', 1.0, float, True),
         ('xyzzy', 'xyzzy', str, True),
         (DIV0, DIV0, str, True),
-        ('TRUE', 1, int, True),
-        ('FALSE', 0, int, True),
+        ('TRUE', 'TRUE', str, True),
+        ('FALSE', 'FALSE', str, True),
+        ('true', 'true', str, True),
         (EMPTY, 0, int, True),
-        ((('TRUE',), ), 1, int, True),
+        ((('TRUE',), ), 'TRUE', str, True),
         ('NaN', 'NaN', str, True),
         ('Infinity', 'Infinity', str, True),
         ('1_0.5', '1_0.5', str, True),
@@ -1324,6 +1325,11 @@ def test_excel_cmp(lval, op, rval, expected):
         ('-$12.50', 'Sub', 1, -13.5),
         ('0,000', 'Add', 1, VALUE_ERROR),
         ('$5%', 'Add', 1, VALUE_ERROR),
+
+        # TRUE and FALSE text is not a number, the values are
+        ('TRUE', 'Add', 0, VALUE_ERROR),
+        (1, 'Mult', 'false', VALUE_ERROR),
+        (True, 'Add', 0, 1),
 
         # arrays
         (((0, 1),), 'Add', ((2, 3),), ((2, 4),)),

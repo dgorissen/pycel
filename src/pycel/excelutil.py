@@ -997,9 +997,10 @@ def coerce_to_number(value, convert_all=False):
             return coerce_to_number(value[0][0], convert_all)
         return value
 
-    # True and False strings become numbers
-    if convert_all and value.upper() in ('TRUE', 'FALSE', EMPTY):
-        return int(len(value) == 4)
+    # Empty cells become 0.  TRUE and FALSE text is not a number in Excel
+    # (="TRUE"+0 is #VALUE!), only the TRUE and FALSE values are.
+    if convert_all and value == EMPTY:
+        return 0
 
     if is_python_only_number(value):
         return value
