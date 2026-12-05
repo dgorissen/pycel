@@ -140,6 +140,8 @@ def test_find_start_num(to_find, find_in, start_num, expected):
         ('abcd', '$3', 'abc'),
         ('abcd', '1,000', 'abcd'),
         ('abcd', '0,003', VALUE_ERROR),
+        ('abcd', 'TRUE', VALUE_ERROR),
+        ('abcd', True, 'a'),
         (DIV0, 1, DIV0),
         ('abcd', NAME_ERROR, NAME_ERROR),
     )
