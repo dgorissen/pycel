@@ -657,6 +657,9 @@ def test_multi_area_ranges(excel, ATestCell):
         ('-$12.50', -12.5, float, True),
         ('0,000', '0,000', str, True),
         ('1,00', '1,00', str, True),
+        ('(5)', '(5)', str, False),
+        ('($12.50)', -12.5, float, True),
+        ('(-5)', '(-5)', str, True),
         ('$5%', '$5%', str, True),
         ('$', '$', str, True),
         ('%', '%', str, True),
@@ -1336,6 +1339,9 @@ def test_excel_cmp(lval, op, rval, expected):
         ('-$12.50', 'Sub', 1, -13.5),
         ('0,000', 'Add', 1, VALUE_ERROR),
         ('$5%', 'Add', 1, VALUE_ERROR),
+        ('(5)', 'Add', 1, -4),
+        (2, 'Mult', '(10%)', -0.2),
+        ('(-5)', 'Add', 1, VALUE_ERROR),
 
         # TRUE and FALSE text is not a number, the values are
         ('TRUE', 'Add', 0, VALUE_ERROR),
