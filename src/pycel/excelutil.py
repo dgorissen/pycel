@@ -952,24 +952,35 @@ RE_NUMBER_TEXT = re.compile(
     r'\s*([-+]?)(\$?)((?:0*[1-9]\d{0,2}(?:,\d{3})+|\d*)(?:\.\d*)?(?:[eE][-+]?\d+)?)'
     r'(%?)\s*')
 
+# accounting style negative: (12), ($12.50), $(12), (12%) or (12)%
+RE_NUMBER_TEXT_IN_PARENTHESES = re.compile(r'\s*(\$?)\(([^()]*)\)(%?)\s*')
+
 
 def number_text_to_float(text):
-    """The number in text such as 1,234.5, 12% or -$12.50, else None
+    """The number in text such as 1,234.5, 12%, -$12.50 or (12), else None
 
     Excel reads text this way in VALUE(), in operators and in numeric
-    arguments: ="1,000"+1 is 1001 and =ROUND("12%",2) is 0.12.
+    arguments: ="1,000"+1 is 1001, =ROUND("12%",2) is 0.12 and
+    ="(5)"+0 is -5.
     """
+    in_parentheses = RE_NUMBER_TEXT_IN_PARENTHESES.fullmatch(text)
+    if in_parentheses is not None:
+        outer_currency, inner, percent = in_parentheses.groups()
+        text = outer_currency + inner.strip() + percent
     match = RE_NUMBER_TEXT.fullmatch(text)
     if match is None:
         return None
     sign, currency, number, percent = match.groups()
     if currency and percent:
         return None
+    if in_parentheses is not None and sign:
+        # ="(-5)"+0 and ="(+5)"+0 are #VALUE!
+        return None
     try:
         result = float(number.replace(',', ''))
     except ValueError:
         return None
-    if sign == '-':
+    if sign == '-' or in_parentheses is not None:
         result = -result
     return result / 100 if percent else result
 
