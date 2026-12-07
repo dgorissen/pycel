@@ -947,13 +947,17 @@ def is_python_only_number(text):
         'nan', 'inf', 'infinity')
 
 
-# sign, currency sign, thousands separators and percent
+# sign, currency sign or leading percent, thousands separators and percent.
+# The sign can come before or after the leading $ or %, and spaces between
+# the parts do not matter: "- $ 5", "$-5", "%5" and "5 %" are all numbers.
 RE_NUMBER_TEXT = re.compile(
-    r'\s*([-+]?)(\$?)((?:0*[1-9]\d{0,2}(?:,\d{3})+|\d*)(?:\.\d*)?(?:[eE][-+]?\d+)?)'
-    r'(%?)\s*')
+    r'\s*([-+]?)\s*([$%]?)\s*([-+]?)\s*'
+    r'((?:0*[1-9]\d{0,2}(?:,\d{3})+|\d*)(?:\.\d*)?(?:[eE][-+]?\d+)?)'
+    r'\s*(%?)\s*')
 
-# accounting style negative: (12), ($12.50), $(12), (12%) or (12)%
-RE_NUMBER_TEXT_IN_PARENTHESES = re.compile(r'\s*(\$?)\(([^()]*)\)(%?)\s*')
+# accounting style negative: (12), ($12.50), $(12), (12%), (12)% or %(12)
+RE_NUMBER_TEXT_IN_PARENTHESES = re.compile(
+    r'\s*([$%]?)\s*\(([^()]*)\)\s*(%?)\s*')
 
 
 def number_text_to_float(text):
@@ -965,14 +969,19 @@ def number_text_to_float(text):
     """
     in_parentheses = RE_NUMBER_TEXT_IN_PARENTHESES.fullmatch(text)
     if in_parentheses is not None:
-        outer_currency, inner, percent = in_parentheses.groups()
-        text = outer_currency + inner.strip() + percent
+        outer_prefix, inner, percent = in_parentheses.groups()
+        text = outer_prefix + inner.strip() + percent
     match = RE_NUMBER_TEXT.fullmatch(text)
     if match is None:
         return None
-    sign, currency, number, percent = match.groups()
-    if currency and percent:
+    sign_before, prefix, sign_after, number, percent = match.groups()
+    if sign_before and sign_after:
+        # ="-$-5"+0 and ="--5"+0 are #VALUE!
         return None
+    if prefix and percent:
+        # ="$5%"+0 and ="%5%"+0 are #VALUE!
+        return None
+    sign = sign_before or sign_after
     if in_parentheses is not None and sign:
         # ="(-5)"+0 and ="(+5)"+0 are #VALUE!
         return None
@@ -982,7 +991,7 @@ def number_text_to_float(text):
         return None
     if sign == '-' or in_parentheses is not None:
         result = -result
-    return result / 100 if percent else result
+    return result / 100 if percent or prefix == '%' else result
 
 
 def is_number(value):

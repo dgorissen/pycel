@@ -663,6 +663,10 @@ def test_multi_area_ranges(excel, ATestCell):
         ('$5%', '$5%', str, True),
         ('$', '$', str, True),
         ('%', '%', str, True),
+        ('$ -12.50', -12.5, float, True),
+        ('5 %', 0.05, float, True),
+        ('%5', 0.05, float, True),
+        ('-$-5', '-$-5', str, True),
     )
 )
 def test_coerce_to_number(value, expected, expected_type, convert_all):
@@ -1342,6 +1346,10 @@ def test_excel_cmp(lval, op, rval, expected):
         ('(5)', 'Add', 1, -4),
         (2, 'Mult', '(10%)', -0.2),
         ('(-5)', 'Add', 1, VALUE_ERROR),
+        ('$ -5', 'Add', 1, -4),
+        (2, 'Mult', '10 %', 0.2),
+        (2, 'Mult', '%10', 0.2),
+        ('5%%', 'Add', 1, VALUE_ERROR),
 
         # TRUE and FALSE text is not a number, the values are
         ('TRUE', 'Add', 0, VALUE_ERROR),
