@@ -950,9 +950,12 @@ def is_python_only_number(text):
 # sign, currency sign or leading percent, thousands separators and percent.
 # The sign can come before or after the leading $ or %, and spaces between
 # the parts do not matter: "- $ 5", "$-5", "%5" and "5 %" are all numbers.
+# Excel does not check the size of the digit groups between commas, only
+# that each group after a comma has at least 3 digits and the first one is
+# not all zeros: "1,0000" and "1000,000" are numbers, "1,00" and "0,000" not.
 RE_NUMBER_TEXT = re.compile(
     r'\s*([-+]?)\s*([$%]?)\s*([-+]?)\s*'
-    r'((?:0*[1-9]\d{0,2}(?:,\d{3})+|\d*)(?:\.\d*)?(?:[eE][-+]?\d+)?)'
+    r'((?:0*[1-9]\d*(?:,\d{3,})+|\d*)(?:\.\d*)?(?:[eE][-+]?\d+)?)'
     r'\s*(%?)\s*')
 
 # accounting style negative: (12), ($12.50), $(12), (12%), (12)% or %(12)
