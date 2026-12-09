@@ -135,8 +135,8 @@ def normalize_year(y, m, d):
         m -= y_plus * 12
 
     if d <= 0:
+        y, m, _ = normalize_year(y, m - 1, 1)
         d += max_days_in_month(m, y)
-        m -= 1
         y, m, d = normalize_year(y, m, d)
 
     else:
@@ -397,24 +397,24 @@ def date(year, month_, day):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   DATE-function-e36c0c8c-4104-49da-ab83-82328b832349
 
-    if not (0 <= year <= 9999):
-        return NUM_ERROR
-
+    # Excel drops the fractions, adds 1900 to years below 1900 and moves
+    # extra months into the year before it checks the year.  The day is
+    # then an offset from the first of that month, so DATE(2024, 3, 0) is
+    # the last day of February and DATE(10000, 0, 1) is 9999-12-01.
+    year, month_, day = math.floor(year), math.floor(month_), math.floor(day)
     if year < 1900:
         year += 1900
 
-    # taking into account negative month and day values
-    year, month_, day = normalize_year(year, month_, day)
+    year, month_ = divmod(year * 12 + month_ - 1, 12)
+    if not (1900 <= year <= 9999):
+        return NUM_ERROR
 
-    try:
-        result = (dt.datetime(year, month_, day) - DATE_ZERO).days
-        if result <= 60:
-            result -= 1
-    except ValueError:
-        assert (year, month_, day) == LEAP_1900_TUPLE
-        result = 60.0
+    result = (dt.datetime(year, month_ + 1, 1) - DATE_ZERO).days + day - 1
+    if year == 1900 and month_ < 2:
+        # January and February 1900 come before Excel's 1900-02-29
+        result -= 1
 
-    if result < 0:
+    if not (0 <= result < DATE_MAX_INT):
         return NUM_ERROR
     return result
 
