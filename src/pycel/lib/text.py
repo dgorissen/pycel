@@ -14,6 +14,7 @@ import collections
 import itertools as it
 import locale
 import re
+from decimal import Decimal, ROUND_HALF_UP
 from enum import Enum
 from typing import Iterable, List
 
@@ -308,10 +309,15 @@ class TextFormat:
         if tokenized.decimal:
             left_num_format, right_num_format = number_format.split('.', 1)
             decimals = len(right_num_format)
+            # Excel rounds half away from zero (TEXT(0.125,"0.00") = "0.13")
+            number_value = Decimal(repr(number_value)).quantize(
+                Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
             left_side, right_side = f'{number_value:#{thousands}.{decimals}f}'.split('.')
             right_side = right_side.rstrip('0')
         else:
-            left_side = f'{int(round(number_value, 0)):{thousands}}'
+            # Excel rounds half away from zero (TEXT(2.5,"0") = "3")
+            rounded = Decimal(repr(number_value)).to_integral_value(ROUND_HALF_UP)
+            left_side = f'{int(rounded):{thousands}}'
             right_side = None
         left_side = left_side.lstrip('0')
 

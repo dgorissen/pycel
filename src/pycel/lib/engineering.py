@@ -11,6 +11,7 @@
 Python equivalents of Engineering library functions
 """
 import functools
+import math
 
 from pycel.excelutil import EMPTY, ERROR_CODES, flatten, NUM_ERROR, VALUE_ERROR
 from pycel.lib.function_helpers import (
@@ -229,9 +230,13 @@ dec2oct = functools.partial(_dec2base, base=8)
 #     #   delta-function-2f763672-c959-4e07-ac33-fe03220ba432
 
 
-# def erf(value):
-#     # Excel reference: https://support.microsoft.com/en-us/office/
-#     #   erf-function-c53c7e7b-5482-4b6c-883e-56df3c9af349
+@excel_math_func
+def erf(lower_limit, upper_limit=None):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   erf-function-c53c7e7b-5482-4b6c-883e-56df3c9af349
+    if upper_limit is None:
+        return math.erf(lower_limit)
+    return math.erf(upper_limit) - math.erf(lower_limit)
 
 
 # def erf.precise(value):
