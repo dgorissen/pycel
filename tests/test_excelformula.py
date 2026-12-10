@@ -985,7 +985,7 @@ def test_error_logging(caplog):
     assert 2 == len(caplog.records)
     assert "WARNING" == caplog.records[1].levelname
 
-    message = """return PYTHON_AST_OPERATORS[op](left_op, right_op)
+    message = """result = PYTHON_AST_OPERATORS[op](left_op, right_op)
 ZeroDivisionError: division by zero
 Eval: 1 / 0
 Values: 1 Div 0"""

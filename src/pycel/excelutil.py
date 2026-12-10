@@ -1360,9 +1360,21 @@ def build_operator_operand_fixup(capture_error_state):
 
         try:
             if op == 'USub':
-                return PYTHON_AST_OPERATORS[op](right_op)
+                result = PYTHON_AST_OPERATORS[op](right_op)
             else:
-                return PYTHON_AST_OPERATORS[op](left_op, right_op)
+                result = PYTHON_AST_OPERATORS[op](left_op, right_op)
+            if isinstance(result, complex):
+                # e.g. =(-1)^0.5: Excel returns #NUM!, Python a complex number
+                raise OverflowError
+            if isinstance(result, (int, float)) and not isinstance(result, bool):
+                # Excel returns #NUM! when a result is not a finite double
+                # (e.g. =1E+308*10, =10^400); Python ints would grow without bound
+                if not math.isfinite(float(result)):
+                    raise OverflowError
+            return result
+        except OverflowError:
+            capture_error_state(True, f'Values: {left_op} {op} {right_op}')
+            return NUM_ERROR
         except ZeroDivisionError:
             capture_error_state(True, f'Values: {left_op} {op} {right_op}')
             return DIV0
