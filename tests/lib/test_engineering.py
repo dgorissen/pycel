@@ -18,6 +18,7 @@ from pycel.lib.engineering import (
     bitor,
     bitrshift,
     bitxor,
+    erf,
 )
 from pycel.lib.function_helpers import load_to_test_module
 
@@ -326,3 +327,22 @@ def test_bitrshift(number, pos, expected):
 )
 def test_bitxor(op_x, op_y, expected):
     assert bitxor(op_x, op_y) == expected
+
+
+@pytest.mark.parametrize(
+    'lower, upper, expected', (
+        (1, None, 0.8427007929497149),
+        (0, 1, 0.8427007929497149),
+        (1, 0, -0.8427007929497149),
+        (0.5, 1.5, 0.44560526866226426),
+        ('1', None, 0.8427007929497149),
+        ('a', None, VALUE_ERROR),
+        (NUM_ERROR, 1, NUM_ERROR),
+    )
+)
+def test_erf(lower, upper, expected):
+    result = erf(lower) if upper is None else erf(lower, upper)
+    if isinstance(expected, str):
+        assert result == expected
+    else:
+        assert result == pytest.approx(expected, rel=1e-15)

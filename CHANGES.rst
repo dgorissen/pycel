@@ -31,6 +31,7 @@ Added
 -----
 
 * Added SWITCH() function
+* Added ERF() with the optional upper_limit argument
 
 Changed
 -------
@@ -42,6 +43,7 @@ Fixed
 
 * Fixed SUMPRODUCT() for scalar case (thanks @igheorghita)
 * Fixed TRIM() to strip leading and trailing spaces
+* Fixed TEXT() to round .5 ties away from zero, as Excel does (TEXT(2.5,"0") is "3")
 * Fixed FIND() to return #VALUE! for start_num out of range, and to truncate fractional start_num
 * Fixed COUNTIF()/COUNTIFS() wildcard criteria to only match text cells instead
   of raising AttributeError on numeric or boolean cells (#160)
