@@ -1359,6 +1359,14 @@ def test_excel_cmp(lval, op, rval, expected):
         (1, 'Mult', 'false', VALUE_ERROR),
         (True, 'Add', 0, 1),
 
+        # results that are not a finite double are #NUM!
+        (1E+308, 'Mult', 10, NUM_ERROR),
+        (10, 'Pow', 400, NUM_ERROR),
+        (10.0, 'Pow', 400, NUM_ERROR),
+        (-1E+308, 'Sub', 1E+308, NUM_ERROR),
+        (-1, 'Pow', 0.5, NUM_ERROR),
+        (2, 'Pow', 1000, 2 ** 1000),
+
         # arrays
         (((0, 1),), 'Add', ((2, 3),), ((2, 4),)),
         (((0, 1),), 'Sub', ((2, 3),), ((-2, -2), )),
