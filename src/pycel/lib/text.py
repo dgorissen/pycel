@@ -272,7 +272,13 @@ class TextFormat:
 
         if data < 0 and self.TokenType.DATETIME not in tokenized_format.types:
             data = -data
-            if len(tokenized_formats) < 2:
+            # With a single section Excel only shows the minus sign when the
+            # value is not zero once rounded: TEXT(-0.004,"0.00") is "0.00"
+            # (fractions are not supported, so leave those as they were)
+            if len(tokenized_formats) < 2 and not (
+                    self.TokenType.NUMBER in tokenized_format.types and
+                    not any(t.token == '/' for t in tokenized_format.tokens) and
+                    self._round(data, tokenized_format)[0] == 0):
                 amended_tokens = (
                     self.Token('-', self.TokenType.STRING, -1), *tokenized_format.tokens)
                 tokenized_format = self.Tokenized(
@@ -300,24 +306,32 @@ class TextFormat:
             # return the format directly
             return ''.join(t.token for t in tokenized_format.tokens)
 
-    def _number_converter(self, number_value, tokenized: Tokenized):
+    def _round(self, number_value, tokenized: Tokenized):
+        """Round the way the number is displayed, returns (rounded, decimals)"""
         number_value *= 100 ** tokenized.percents
-        number_format = ''.join(
-            t.token for t in tokenized.tokens if t.type == self.TokenType.NUMBER)
+        decimals = 0
+        if tokenized.decimal:
+            number_format = ''.join(
+                t.token for t in tokenized.tokens if t.type == self.TokenType.NUMBER)
+            decimals = len(number_format.split('.', 1)[1])
+        # Excel rounds half away from zero (TEXT(0.125,"0.00") = "0.13")
+        number_value = Decimal(repr(number_value))
+        if tokenized.decimal:
+            rounded = number_value.quantize(
+                Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+        else:
+            rounded = number_value.to_integral_value(ROUND_HALF_UP)
+        return rounded, decimals
+
+    def _number_converter(self, number_value, tokenized: Tokenized):
+        number_value, decimals = self._round(number_value, tokenized)
         thousands = self.thousands_format if tokenized.thousands else ''
 
         if tokenized.decimal:
-            left_num_format, right_num_format = number_format.split('.', 1)
-            decimals = len(right_num_format)
-            # Excel rounds half away from zero (TEXT(0.125,"0.00") = "0.13")
-            number_value = Decimal(repr(number_value)).quantize(
-                Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
             left_side, right_side = f'{number_value:#{thousands}.{decimals}f}'.split('.')
             right_side = right_side.rstrip('0')
         else:
-            # Excel rounds half away from zero (TEXT(2.5,"0") = "3")
-            rounded = Decimal(repr(number_value)).to_integral_value(ROUND_HALF_UP)
-            left_side = f'{int(rounded):{thousands}}'
+            left_side = f'{int(number_value):{thousands}}'
             right_side = None
         left_side = left_side.lstrip('0')
 
