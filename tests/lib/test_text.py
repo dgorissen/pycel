@@ -304,6 +304,11 @@ def test_right(text, num_chars, expected):
         ('abcdabcdab', 'cd', 'X', 2, 'abcdabXab'),
         ('abcdabcdab', 'cd', 'X', 3, 'abcdabcdab'),
 
+        ('abc', '', 'X', None, 'abc'),
+        ('abc', '', 'X', 1, 'abc'),
+        ('abc', '', 'X', 0, VALUE_ERROR),
+        ('', '', 'X', None, ''),
+
         (VALUE_ERROR, 'ab', 'X', None, VALUE_ERROR),
         ('abcdabcdab', DIV0, 'X', None, DIV0),
         ('abcdabcdab', 'ab', NAME_ERROR, None, NAME_ERROR),
