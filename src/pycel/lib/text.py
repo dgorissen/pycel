@@ -36,7 +36,8 @@ RE_MULTI_SPACE = re.compile(' +')
 class TextFormat:
     Element = collections.namedtuple('Element', 'position code next_code char')
     Token = collections.namedtuple('Token', 'token type position')
-    Tokenized = collections.namedtuple('Tokenized', 'tokens types decimal thousands percents')
+    Tokenized = collections.namedtuple(
+        'Tokenized', 'tokens types decimal thousands percents scale')
 
     FORMAT_MISC = set("$+(:^\'{<=-/)!&~}> ")
     FORMAT_NUMBER = set('0#?.,%')
@@ -95,6 +96,10 @@ class TextFormat:
         have_decimal = False
         have_thousands = False
         percents = 0
+        # commas after the last digit placeholder each divide the value by 1000
+        scale = 0
+        pending_scale = 0
+        last_scale_comma = None
 
         # amend cls.Token stream to ease code production
         stream = iter(self.Element(i, *e) for i, e in enumerate(
@@ -113,11 +118,15 @@ class TextFormat:
                     next(stream).char, self.TokenType.STRING, element.position))
 
             elif element.char == ';':
-                yield self._finalize_tokenize(tokens, have_decimal, have_thousands, percents)
+                yield self._finalize_tokenize(
+                    tokens, have_decimal, have_thousands, percents, scale + pending_scale)
                 tokens = []
                 have_decimal = False
                 have_thousands = False
                 percents = 0
+                scale = 0
+                pending_scale = 0
+                last_scale_comma = None
 
             elif element.char == '@':
                 tokens.append(self.Token(element.char, self.TokenType.REPLACE, element.position))
@@ -130,7 +139,15 @@ class TextFormat:
                 need_emit = True
                 if element.code == ',':
                     need_emit = False
-                    if (have_decimal or have_thousands or
+                    prev_code = format[element.position - 1] if element.position else None
+                    follows_digit = prev_code in self.FORMAT_PLACEHOLDER
+                    if last_scale_comma == element.position - 1:
+                        follows_digit = True
+                    if follows_digit and element.next_code not in self.FORMAT_PLACEHOLDER:
+                        # scaling comma, unless more digits of this part follow
+                        pending_scale += 1
+                        last_scale_comma = element.position
+                    elif (have_decimal or have_thousands or
                             element.position == 0 or element.next_code is None or
                             format[element.position - 1] not in self.FORMAT_PLACEHOLDER or
                             format[element.position + 1] not in self.FORMAT_PLACEHOLDER):
@@ -157,6 +174,10 @@ class TextFormat:
                         element.code, self.TokenType.STRING, element.position))
 
                 if need_emit:
+                    if element.code == '.':
+                        # commas right before the decimal point still scale
+                        scale += pending_scale
+                    pending_scale = 0
                     tokens.append(self.Token(self._get_matching_codes(element, stream),
                                              self.TokenType.NUMBER, element.position))
 
@@ -207,10 +228,12 @@ class TextFormat:
                 tokens.append(self.Token(element.char, self.TokenType.STRING, element.position))
 
         if tokens:
-            yield self._finalize_tokenize(tokens, have_decimal, have_thousands, percents)
+            yield self._finalize_tokenize(
+                tokens, have_decimal, have_thousands, percents, scale + pending_scale)
 
     @classmethod
-    def _finalize_tokenize(cls, tokens: List[Token], decimal, thousands, percents) -> Tokenized:
+    def _finalize_tokenize(
+            cls, tokens: List[Token], decimal, thousands, percents, scale) -> Tokenized:
         types = {token.type for token in tokens}
         if cls.TokenType.AM_PM in types:
             # replace with the 12 hours version of hours
@@ -220,7 +243,8 @@ class TextFormat:
             types.add(cls.TokenType.DATETIME)
         if len(types.intersection(cls.FORMAT_TYPES)) > 1:
             raise ValueError
-        return cls.Tokenized(tuple(tokens), frozenset(types), decimal, thousands, percents)
+        return cls.Tokenized(
+            tuple(tokens), frozenset(types), decimal, thousands, percents, scale)
 
     def format_value(self, data) -> str:
         tokenized_formats = self.tokenized_formats
@@ -287,6 +311,7 @@ class TextFormat:
                     decimal=tokenized_format.decimal,
                     thousands=tokenized_format.thousands,
                     percents=tokenized_format.percents,
+                    scale=tokenized_format.scale,
                 )
 
         format_tokens, format_types = tokenized_format[:2]
@@ -316,6 +341,9 @@ class TextFormat:
             decimals = len(number_format.split('.', 1)[1])
         # Excel rounds half away from zero (TEXT(0.125,"0.00") = "0.13")
         number_value = Decimal(repr(number_value))
+        if tokenized.scale:
+            # each trailing comma divides by 1000: TEXT(1234567,"#,##0,") = "1,235"
+            number_value = number_value.scaleb(-3 * tokenized.scale)
         if tokenized.decimal:
             rounded = number_value.quantize(
                 Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
