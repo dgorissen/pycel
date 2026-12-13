@@ -27,7 +27,7 @@ from pycel.excelutil import (
     number_text_to_float,
     VALUE_ERROR,
 )
-from pycel.lib.date_time import DateTimeFormatter
+from pycel.lib.date_time import DateTimeFormatter, datevalue, timevalue
 from pycel.lib.function_helpers import excel_helper
 
 RE_MULTI_SPACE = re.compile(' +')
@@ -694,7 +694,39 @@ def value(text):
     except ValueError:
         pass
     result = number_text_to_float(text)
+    if result is None and isinstance(text, str):
+        result = _date_time_text_to_serial(text)
     return VALUE_ERROR if result is None else result
+
+
+def _date_time_text_to_serial(text):
+    """Serial number of a date and/or time text, as VALUE() reads it
+
+    e.g. '2024-03-05' is 45356, '12:00' is 0.5 and '2024-03-05 18:00'
+    is 45356.75. Anything else is None"""
+    text = text.strip()
+    if ':' in text:
+        date_text, _, time_text = text.rpartition(' ')
+        if date_text and ':' not in time_text:
+            # the time has an AM/PM marker after a blank: '1/2/2024 6:00 PM'
+            date_text, _, time_part = date_text.rpartition(' ')
+            time_text = f'{time_part} {time_text}'
+        time = timevalue(time_text)
+        if isinstance(time, str):
+            return None
+        if not date_text:
+            return time
+        date = _date_text_to_serial(date_text)
+        return None if date is None else date + time
+    return _date_text_to_serial(text)
+
+
+def _date_text_to_serial(text):
+    if not re.search(r'[-/]', text) or re.fullmatch(r'\d+ +\d+/\d+', text):
+        # dates have a - or / in them, and 1 1/2 is a fraction, not a date
+        return None
+    date = datevalue(text)
+    return None if isinstance(date, str) else date
 
 
 # Older mappings for excel functions that match Python built-in and keywords
