@@ -73,6 +73,19 @@ def atan2_(x_num, y_num):
     return math.atan2(y_num, x_num)
 
 
+def _multiples(number, significance):
+    """number / significance at the 15 significant digits Excel keeps
+
+    Without this, binary floating point error turns =FLOOR(4.3, 0.1)
+    into 4.2, since 4.3 / 0.1 is 42.99999999999999"""
+    return float(f'{number / significance:.15g}')
+
+
+def _times(significance, multiples):
+    """significance * multiples at the 15 significant digits Excel keeps"""
+    return float(f'{significance * multiples:.15g}')
+
+
 @excel_math_func
 def ceiling(number, significance):
     # Excel reference: https://support.microsoft.com/en-us/office/
@@ -84,9 +97,10 @@ def ceiling(number, significance):
         return 0
 
     if number < 0 < significance:
-        return significance * int(number / significance)
+        return _times(significance, int(_multiples(number, significance)))
     else:
-        return significance * math.ceil(number / significance)
+        return _times(
+            significance, math.ceil(_multiples(number, significance)))
 
 
 @excel_math_func
@@ -99,7 +113,8 @@ def ceiling_math(number, significance=1, mode=0):
     significance = abs(significance)
     if mode and number < 0:
         significance = -significance
-    return significance * math.ceil(number / significance)
+    return _times(
+        significance, math.ceil(_multiples(number, significance)))
 
 
 @excel_math_func
@@ -110,7 +125,8 @@ def ceiling_precise(number, significance=1):
         return 0
 
     significance = abs(significance)
-    return significance * math.ceil(number / significance)
+    return _times(
+        significance, math.ceil(_multiples(number, significance)))
 
 
 def conditional_format_ids(*args):
@@ -177,7 +193,8 @@ def floor(number, significance):
     if significance == 0:
         return DIV0
 
-    return significance * math.floor(number / significance)
+    return _times(
+        significance, math.floor(_multiples(number, significance)))
 
 
 @excel_math_func
@@ -190,7 +207,8 @@ def floor_math(number, significance=1, mode=0):
     significance = abs(significance)
     if mode and number < 0:
         significance = -significance
-    return significance * math.floor(number / significance)
+    return _times(
+        significance, math.floor(_multiples(number, significance)))
 
 
 @excel_math_func
@@ -201,7 +219,8 @@ def floor_precise(number, significance=1):
         return 0
 
     significance = abs(significance)
-    return significance * math.floor(number / significance)
+    return _times(
+        significance, math.floor(_multiples(number, significance)))
 
 
 @excel_math_func
