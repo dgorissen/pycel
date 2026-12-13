@@ -58,6 +58,8 @@ TABLE_SELECTOR_RE = re.compile(
 
 QUESTION_MARK_RE = re.compile(r'\?(?<!~)')
 STAR_RE = re.compile(r'\*(?<!~)')
+WILDCARD_PRESENT_RE = re.compile(r'(?<!~)[?*]')
+WILDCARD_SPLIT_RE = re.compile(r'(~[?*]|[?*])')
 
 MAX_COL = 16384
 MAX_ROW = 1048576
@@ -1103,16 +1105,31 @@ def handle_ifs(args, op_range=None):
 
 
 def build_wildcard_re(lookup_value):
-    regex = QUESTION_MARK_RE.sub('.', STAR_RE.sub('.*', lookup_value))
-    if regex != lookup_value:
-        # this will be a regex match"""
-        compiled = re.compile(f'^{regex.lower()}$')
-        # wildcard criteria only match text cells; other value types
-        # (numbers, booleans) do not match and must not be lowered
-        return lambda x: isinstance(x, str) and \
-            compiled.match(x.lower()) is not None
-    else:
+    """Build a regex check for excel wildcard criteria (? and *)
+
+    Only ? and * are wildcards; ~? and ~* are literal characters. Every
+    other character in the criteria is a literal too, so it is escaped:
+    compiling the criteria text as a plain regular expression treated
+    characters like (, ), + or | as regex syntax, so a criteria with a
+    stray parenthesis raised re.error during evaluate, and nested
+    quantifiers backtracked exponentially on ordinary cell text.
+    """
+    if not WILDCARD_PRESENT_RE.search(lookup_value):
         return None
+
+    regex = ''.join(
+        '.' if seg == '?' else
+        '.*' if seg == '*' else
+        re.escape(seg[1:]) if seg[0] == '~' else
+        re.escape(seg)
+        for seg in WILDCARD_SPLIT_RE.split(lookup_value)
+        if seg
+    )
+    compiled = re.compile(f'^{regex.lower()}$')
+    # wildcard criteria only match text cells; other value types
+    # (numbers, booleans) do not match and must not be lowered
+    return lambda x: isinstance(x, str) and \
+        compiled.match(x.lower()) is not None
 
 
 def criteria_parser(criteria):
