@@ -1032,6 +1032,19 @@ def test_list_like(value, expected):
         (None, 'Th?t', False),
         (None, 'Th*t', False),
 
+        # regex metacharacters in a criteria are literals, not syntax
+        ('a(b', '*(a*', False),
+        ('x(a y', '*(a*', True),
+        ('ab', '*(a*', False),
+        ('(a+)+Q', '(a+)+*Q', True),
+        ('(a+)+xQ', '(a+)+*Q', True),
+        ('aXb', 'a.*b', False),
+        ('a.*b', 'a.*b', True),
+        ('*', '~*', False),
+        ('~*', '~*', True),
+        ('?', '~?', False),
+        ('~?', '~?', True),
+
         ('', '', True),
         (None, '', True),
         (1, '', False),
