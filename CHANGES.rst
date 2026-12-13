@@ -79,6 +79,10 @@ Fixed
   and ``-$12.50`` as a number like VALUE() and Excel do (="1,000"+1 is 1001),
   and VALUE() to return #VALUE! for ``0,000`` and for a currency sign with a
   percent sign (``$5%``), as Excel does
+* Fixed ROUND() to round a tie away from zero for a negative num_digits
+  (ROUND(25,-1) is 30, not 20), as Excel does
+* Fixed TRUNC() dropping the last kept digit (TRUNC(19.99,2) is 19.99, not
+  19.98) and raising OverflowError for a large num_digits (TRUNC(1.5,400))
 
 Security
 --------
