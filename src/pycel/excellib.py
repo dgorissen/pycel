@@ -284,9 +284,17 @@ def power(number, power):
         return NA_ERROR
 
     try:
-        return number ** power
+        result = number ** power
+        if isinstance(result, complex) or not math.isfinite(float(result)):
+            # =POWER(-1,0.5) is a complex number in Python, and
+            # =POWER(10,400) an int with 401 digits: Excel returns #NUM!,
+            # as it does for the ^ operator
+            return NUM_ERROR
+        return result
     except ZeroDivisionError:
         return DIV0
+    except OverflowError:
+        return NUM_ERROR
 
 
 @excel_math_func
