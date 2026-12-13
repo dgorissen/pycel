@@ -222,6 +222,9 @@ def ln(arg):
 def log(number, base=10):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   LOG-function-4E82F196-1CA9-4747-8FB0-6C4A3ABB3280
+    if number > 0 and base == 1:
+        # log(1) is 0, so this divides by zero
+        return DIV0
     return math.log(number, base)
 
 
