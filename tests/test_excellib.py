@@ -311,6 +311,21 @@ def test_log(expected, value):
     assert log(value) == expected
 
 
+@pytest.mark.parametrize(
+    'expected, value, base',
+    (
+        (3, 8, 2),
+        (DIV0, 10, 1),
+        (DIV0, 1, 1),
+        (NUM_ERROR, 0, 1),
+        (NUM_ERROR, 10, 0),
+        (NUM_ERROR, 10, -2),
+    )
+)
+def test_log_base(expected, value, base):
+    assert log(value, base) == expected
+
+
 lookup_vector = (('b', 'c', 'd'), )
 lookup_result = ((1, 2, 3), )
 lookup_rows = lookup_vector[0], lookup_result[0]
