@@ -612,6 +612,9 @@ def substitute(text, old_text, new_text, instance_num=None):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   substitute-function-6434944e-a904-4336-a9b0-1e58df3bc332
     if instance_num is None:
+        if old_text == '':
+            # Excel leaves the text as is when there is nothing to look for
+            return text
         return text.replace(old_text, new_text)
 
     if isinstance(instance_num, bool):
@@ -624,6 +627,9 @@ def substitute(text, old_text, new_text, instance_num=None):
 
     if instance_num <= 0:
         return VALUE_ERROR
+
+    if old_text == '':
+        return text
 
     start = 0
     while instance_num > 1:
