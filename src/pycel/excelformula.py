@@ -367,7 +367,12 @@ class OperandNode(ASTNode):
             value = self.value
             if value.startswith('"') and value.endswith('"'):
                 value = value[1:-1]
-            value = value.replace('""', r'\"')
+            # Excel strings have no escape sequences: a backslash is a
+            # literal character, so double every backslash before the
+            # quote rewrite. Otherwise a string ending in a backslash
+            # keeps the emitted Python literal open and the rest of the
+            # formula becomes Python source (issue #201).
+            value = value.replace('\\', '\\\\').replace('""', r'\"')
             return f'"{value}"'
 
         else:
@@ -1008,6 +1013,7 @@ class ExcelFormula:
         local_line = sys._getframe().f_lineno - 6
 
         source_code = f"lambdas.append(lambda: {self.python_code})"
+        python_code = self.python_code
         kwargs = dict(mode='exec', filename=self.filename or __file__)
         tree = ast.parse(source_code, **kwargs)
         ast.increment_lineno(tree, (self.lineno - 1) or local_line)
@@ -1023,6 +1029,22 @@ class ExcelFormula:
                 """ Gather up all names needed """
                 node = ast.NodeTransformer.generic_visit(self, node)
                 names.add(node.id)
+                return node
+
+            def visit_Attribute(self, node):
+                """ Reject dunder attribute access from the formula
+
+                SAFE_FORMULA_BUILTINS is hardening, not a boundary
+                (issue #201): unrestricted attribute access can walk the
+                object graph to a module's full builtins. No emitted
+                formula code uses attribute access, so nothing that parses
+                as a formula is refused.
+                """
+                node = ast.NodeTransformer.generic_visit(self, node)
+                if node.attr.startswith('_'):
+                    raise FormulaParserError(
+                        f"Invalid attribute access in expression "
+                        f"{python_code}: .{node.attr}")
                 return node
 
             def visit_Compare(self, node):
