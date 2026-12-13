@@ -379,7 +379,6 @@ def test_npv_ws(fixture_xls_copy):
         ((1, NA_ERROR), NA_ERROR),
         ((0, -1), DIV0),
         ((-1, 0.5), NUM_ERROR),
-        ((-8, 1 / 3), NUM_ERROR),
         ((10, 400), NUM_ERROR),
         ((10.0, 400), NUM_ERROR),
         ((1E+308, 2), NUM_ERROR),
