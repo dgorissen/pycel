@@ -31,6 +31,7 @@ from pycel.excelutil import (
 )
 from pycel.lib.function_helpers import (
     excel_helper,
+    excel_math_func,
 )
 
 
@@ -640,9 +641,77 @@ def minifs(min_range, *args):
     #   norm-dist-function-edb1cc14-a21c-4e53-839d-8082074c9f8d
 
 
-# def norminv(value):
+@excel_math_func
+def norminv(probability, mean, standard_dev):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   norminv-function-87981ab8-2de0-4cb0-b1aa-e21d4cb879b8
+    return norm_inv(probability, mean, standard_dev)
+
+
+@excel_math_func
+def norm_inv(probability, mean, standard_dev):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   norm-inv-function-54b30935-fee7-493c-bedb-2278a9db7e13
+    if standard_dev <= 0:
+        return NUM_ERROR
+    z = _std_norm_inv(probability)
+    if z in ERROR_CODES:
+        return z
+    return mean + standard_dev * z
+
+
+# Coefficients of P. J. Acklam's rational approximation of the inverse of the
+# standard normal distribution, relative error below 1.15E-9
+_NORM_INV_A = (-3.969683028665376e+01, 2.209460984245205e+02,
+               -2.759285104469687e+02, 1.383577518672690e+02,
+               -3.066479806614716e+01, 2.506628277459239e+00)
+_NORM_INV_B = (-5.447609879822406e+01, 1.615858368580409e+02,
+               -1.556989798598866e+02, 6.680131188771972e+01,
+               -1.328068155288572e+01)
+_NORM_INV_C = (-7.784894002430293e-03, -3.223964580411365e-01,
+               -2.400758277161838e+00, -2.549732539343734e+00,
+               4.374664141464968e+00, 2.938163982698783e+00)
+_NORM_INV_D = (7.784695709041462e-03, 3.224671290700398e-01,
+               2.445134137142996e+00, 3.754408661907416e+00)
+_NORM_INV_P_LOW = 0.02425
+
+
+def _polynomial(coefficients, x):
+    result = 0
+    for coefficient in coefficients:
+        result = result * x + coefficient
+    return result
+
+
+def _std_norm_inv(probability):
+    if not 0 < probability < 1:
+        return NUM_ERROR
+
+    if probability < _NORM_INV_P_LOW or probability > 1 - _NORM_INV_P_LOW:
+        q = math.sqrt(-2 * math.log(min(probability, 1 - probability)))
+        numerator = _polynomial(_NORM_INV_C, q)
+        z = numerator / (_polynomial(_NORM_INV_D, q) * q + 1)
+        if probability > 0.5:
+            z = -z
+    else:
+        q = probability - 0.5
+        r = q * q
+        numerator = _polynomial(_NORM_INV_A, r) * q
+        z = numerator / (_polynomial(_NORM_INV_B, r) * r + 1)
+
+    # Halley's method on the exact CDF takes the approximation to full
+    # precision; the lower tail of erfc keeps a tiny probability's digits
+    for _ in range(2):
+        density = math.exp(-z * z / 2) / math.sqrt(2 * math.pi)
+        if density == 0:
+            break
+        if z < 0:
+            error = 0.5 * math.erfc(-z / math.sqrt(2)) - probability
+        else:
+            error = (1 - probability) - 0.5 * math.erfc(z / math.sqrt(2))
+        u = error / density
+        z -= u / (1 + z * u / 2)
+    return z
 
 
 # def norm.s.dist(value):
@@ -650,9 +719,18 @@ def minifs(min_range, *args):
     #   norm-s-dist-function-1e787282-3832-4520-a9ae-bd2a8d99ba88
 
 
-# def norm.s.inv(value):
+@excel_math_func
+def norm_s_inv(probability):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   norm-s-inv-function-d6d556b4-ab7f-49cd-b526-5a20918452b1
+    return _std_norm_inv(probability)
+
+
+@excel_math_func
+def normsinv(probability):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   normsinv-function-8d1bce66-8e4d-4f3b-967c-30eed61f019d
+    return _std_norm_inv(probability)
 
 
 # def pearson(value):
