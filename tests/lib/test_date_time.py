@@ -426,6 +426,23 @@ class TestYearfrac:
 
     @pytest.mark.parametrize(
         'start, end, expected', (
+            # one year exactly, spanning 29 Feb (#224)
+            (date(2024, 1, 1), date(2025, 1, 1), 1),
+            (date(2023, 3, 1), date(2024, 3, 1), 1),
+            (date(2019, 6, 3), date(2020, 6, 3), 1),
+            # one year exactly, not spanning 29 Feb
+            (date(2023, 1, 1), date(2024, 1, 1), 1),
+            (date(2024, 2, 29), date(2025, 2, 28), 365 / 366),
+            # a day past one year uses the average year length
+            (date(2024, 1, 1), date(2025, 1, 2), 367 / 365.5),
+            (date(2024, 2, 29), date(2025, 3, 1), 366 / 365.5),
+        )
+    )
+    def test_yearfrac_basis_1_one_year(self, start, end, expected):
+        assert expected == pytest.approx(yearfrac(start, end, 1))
+
+    @pytest.mark.parametrize(
+        'start, end, expected', (
             (date(2007, 2, 28), date(2007, 3, 31), 0.086111111),
             (date(2007, 2, 28), date(2007, 8, 31), 0.502777778),
             (date(2008, 2, 29), date(2008, 3, 31), 0.086111111),
