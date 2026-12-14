@@ -24,6 +24,7 @@ from pycel.excelutil import (
     ERROR_CODES,
     flatten,
     is_python_only_number,
+    NA_ERROR,
     number_text_to_float,
     VALUE_ERROR,
 )
@@ -668,14 +669,26 @@ def trim(text):
     return RE_MULTI_SPACE.sub(' ', text.strip(' '))
 
 
-# def unichar(text):
+@excel_helper(cse_params=0, number_params=0)
+def unichar(number):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   unichar-function-ffeb64f5-f131-44c6-b332-5cd72f0659b8
+    number = int(number)
+    if not 1 <= number <= 0x10FFFF:
+        return VALUE_ERROR
+    if 0xD800 <= number <= 0xDFFF:
+        # a lone surrogate is not a character
+        return NA_ERROR
+    return chr(number)
 
 
-# def unicode(text):
+@excel_helper(cse_params=0, str_params=0)
+def unicode(text):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   unicode-function-adb74aaa-a2a5-4dde-aff6-966e4e81f16f
+    if not text:
+        return VALUE_ERROR
+    return ord(text[0])
 
 
 @excel_helper(cse_params=0, str_params=0)
