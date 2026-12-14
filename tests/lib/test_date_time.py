@@ -28,6 +28,7 @@ from pycel.lib.date_time import (
     edate,
     eomonth,
     is_leap_year,
+    isoweeknum,
     max_days_in_month,
     MICROSECOND,
     normalize_year,
@@ -38,6 +39,7 @@ from pycel.lib.date_time import (
     timevalue,
     today,
     weekday,
+    weeknum,
     yearfrac,
 )
 from pycel.lib.function_helpers import load_to_test_module
@@ -576,6 +578,85 @@ def test_date_time_formatter_init(serial_number, format, expected):
 )
 def test_weekday(serial_number, return_type, expected):
     assert weekday(serial_number, return_type) == expected
+
+
+@pytest.mark.parametrize(
+    'serial_number, return_type, expected', (
+        # 2012-03-09 is a Friday
+        (40977, 1, 10),
+        (40977, 2, 11),
+        (40977, 11, 11),
+        (40977, 12, 11),
+        (40977, 13, 11),
+        (40977, 14, 11),
+        (40977, 15, 11),
+        (40977, 16, 10),
+        (40977, 17, 10),
+        (40977, 21, 10),
+        (40977.75, 1, 10),
+        # 2012-01-01 is a Sunday
+        (40909, 1, 1),
+        (40909, 2, 1),
+        (40910, 1, 1),
+        (40910, 2, 2),
+        (40909, 21, 52),
+        (40910, 21, 1),
+        # 2021-01-01 is a Friday, in ISO week 53 of 2020
+        (44197, 1, 1),
+        (44197, 21, 53),
+        (44199, 1, 2),
+        (44199, 2, 1),
+        (44199, 21, 53),
+        (44200, 21, 1),
+        # 2024-12-31 is a Tuesday, in ISO week 1 of 2025
+        (45657, 1, 53),
+        (45657, 2, 53),
+        (45657, 21, 1),
+        (1, 1, 1),
+        (0, 1, 0),
+        ('40977', '2', 11),
+        (40977, 3, NUM_ERROR),
+        (40977, 10, NUM_ERROR),
+        (40977, 18, NUM_ERROR),
+        (-1, 1, NUM_ERROR),
+        ('x', 1, VALUE_ERROR),
+        (40977, 'x', VALUE_ERROR),
+        (DIV0, 1, DIV0),
+    )
+)
+def test_weeknum(serial_number, return_type, expected):
+    assert weeknum(serial_number, return_type) == expected
+
+
+def test_weeknum_default_return_type():
+    assert weeknum(40977) == 10
+
+
+@pytest.mark.parametrize(
+    'serial_number, expected', (
+        (40977, 10),
+        (40909, 52),
+        (40910, 1),
+        (44197, 53),
+        (44200, 1),
+        (45657, 1),
+        (45658.9, 1),
+        (-1, NUM_ERROR),
+        ('x', VALUE_ERROR),
+        (DIV0, DIV0),
+    )
+)
+def test_isoweeknum(serial_number, expected):
+    assert isoweeknum(serial_number) == expected
+
+
+@pytest.mark.parametrize('year', range(1901, 2100))
+def test_isoweeknum_matches_python(year):
+    for day in (1, 2, 3, 4, 5, 6, 7, 360, 361, 362, 363, 364, 365):
+        a_date = dt.date(year, 1, 1) + dt.timedelta(days=day - 1)
+        serial_number = (a_date - DATE_ZERO.date()).days
+        assert isoweeknum(serial_number) == a_date.isocalendar()[1]
+        assert weeknum(serial_number, 21) == a_date.isocalendar()[1]
 
 
 def test_with_spreadsheet(fixture_xls_copy):
