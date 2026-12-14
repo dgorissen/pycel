@@ -257,6 +257,20 @@ def mod(number, divisor):
     return number % divisor
 
 
+@excel_math_func
+def mround(number, multiple):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   mround-function-c299c3b0-15a5-426d-aa4b-d2d5b3baf427
+    if number == 0 or multiple == 0:
+        return 0
+
+    if (number < 0) != (multiple < 0):
+        return NUM_ERROR
+
+    # a tie rounds away from zero; number and multiple have the same sign
+    return _times(multiple, math.floor(_multiples(number, multiple) + 0.5))
+
+
 @excel_helper(cse_params=None, err_str_params=-1, number_params=0)
 def npv(rate, *args):
     # Excel reference: https://support.microsoft.com/en-us/office/
