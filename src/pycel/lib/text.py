@@ -407,9 +407,24 @@ class TextFormat:
 #   bahttext-function-5ba4d0b4-abd3-4325-8d22-7a92d59aab9c
 
 
-# def char(text):
-# Excel reference: https://support.microsoft.com/en-us/office/
-#   char-function-bbd249c8-b36e-4a91-8017-1c133f9b837a
+# CHAR() and CODE() use the Windows ANSI character set (code page 1252),
+# where 128 is the euro sign. The five bytes it leaves undefined map to the
+# control characters with the same number.
+def _char_1252(number):
+    try:
+        return bytes((number, )).decode('cp1252')
+    except UnicodeDecodeError:
+        return chr(number)
+
+
+@excel_helper(cse_params=0, number_params=0)
+def char(number):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   char-function-bbd249c8-b36e-4a91-8017-1c133f9b837a
+    number = int(number)
+    if not 1 <= number <= 255:
+        return VALUE_ERROR
+    return _char_1252(number)
 
 
 # def clean(text):
@@ -417,9 +432,20 @@ class TextFormat:
 #   clean-function-26f3d7c5-475f-4a9c-90e5-4b8ba987ba41
 
 
-# def code(text):
-# Excel reference: https://support.microsoft.com/en-us/office/
-#   code-function-c32b692b-2ed0-4a04-bdd9-75640144b928
+@excel_helper(cse_params=0, str_params=0)
+def code(text):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   code-function-c32b692b-2ed0-4a04-bdd9-75640144b928
+    if not text:
+        return VALUE_ERROR
+    first = text[0]
+    if ord(first) < 256 and _char_1252(ord(first)) == first:
+        return ord(first)
+    try:
+        return first.encode('cp1252')[0]
+    except UnicodeEncodeError:
+        # Excel shows a character outside the character set as ?
+        return ord('?')
 
 
 def concat(*args):
