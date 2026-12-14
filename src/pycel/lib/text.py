@@ -355,17 +355,30 @@ class TextFormat:
         number_value, decimals = self._round(number_value, tokenized)
         thousands = self.thousands_format if tokenized.thousands else ''
 
-        if tokenized.decimal:
-            left_side, right_side = f'{number_value:#{thousands}.{decimals}f}'.split('.')
-            right_side = right_side.rstrip('0')
-        else:
-            left_side = f'{int(number_value):{thousands}}'
-            right_side = None
-        left_side = left_side.lstrip('0')
-
         tokens_iter = iter(tokenized.tokens)
         left_side_tokens = tuple(it.takewhile(lambda t: t.token != '.', tokens_iter))
         right_side_tokens = tuple(tokens_iter)
+
+        # leading zeros are grouped too: TEXT(12,"0,000") = "0,012"
+        pad = ''
+        if thousands:
+            placeholders = ''.join(
+                t.token for t in left_side_tokens if t.type == self.TokenType.NUMBER)
+            if '0' in placeholders:
+                zero_digits = len(placeholders) - placeholders.index('0')
+                width = zero_digits + (zero_digits - 1) // 3
+                if tokenized.decimal:
+                    width += decimals + 1
+                pad = f'0{width}'
+
+        if tokenized.decimal:
+            left_side, right_side = f'{number_value:#{pad}{thousands}.{decimals}f}'.split('.')
+            right_side = right_side.rstrip('0')
+        else:
+            left_side = f'{int(number_value):{pad}{thousands}}'
+            right_side = None
+        if not pad:
+            left_side = left_side.lstrip('0')
 
         left = tuple(self._number_token_converter(left_side_tokens, left_side, left_side=True))
         if tokenized.decimal:
