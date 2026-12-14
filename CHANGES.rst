@@ -62,6 +62,8 @@ Fixed
 * Fixed validate_serialized() printing the same value twice in mismatch reports
 * Fixed EDATE() month-end clamping, and fractional months and out-of-range results in EDATE() and EOMONTH()
 * Fixed NPV() to return #DIV/0! for a rate of -1
+* Fixed YEARFRAC() basis 1 for a span of exactly one year that includes
+  29 Feb, which returned 1.00137 instead of 1 (#224)
 * Fixed NOT() to work element-wise on ranges and arrays
 * Fixed RIGHT() to return an empty string for num_chars between 0 and 1
 * Fixed FACT() and FACTDOUBLE() to return #NUM! when the result overflows a

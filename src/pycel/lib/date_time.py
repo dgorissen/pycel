@@ -182,7 +182,12 @@ def yearfrac_basis_1(beg, end):
     #   finmath/time/daycount/DayCountConvention_ACT_ACT_YEARFRAC.java
     delta = date(*end) - date(*beg)
 
-    if delta <= 365:
+    # Excel treats the span as one year or less when the end date is no
+    # later than the same month and day of the following year.  Testing
+    # delta <= 365 instead sent spans like 2024-01-01 to 2025-01-01
+    # (366 days, including 29 Feb) to the multi-year average.  (#224)
+    if beg[0] == end[0] or (
+            end[0] == beg[0] + 1 and end[1:] <= beg[1:]):
         if (is_leap_year(beg[0]) and date(*beg) <= date(beg[0], 2, 29) or
             is_leap_year(end[0]) and date(*end) >= date(end[0], 2, 29) or
                 is_leap_year(beg[0]) and is_leap_year(end[0])):
