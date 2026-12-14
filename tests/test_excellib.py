@@ -31,6 +31,7 @@ from pycel.excellib import (
     ln,
     log,
     mod,
+    mround,
     npv,
     odd,
     power,
@@ -348,6 +349,36 @@ class TestMod:
         assert 2 == mod(10, 4)
         assert mod(2.2, 1) == pytest.approx(0.2)
         assert mod(2, 1.1) == pytest.approx(0.9)
+
+
+@pytest.mark.parametrize(
+    'number, multiple, expected', (
+        (10, 3, 9),
+        (-10, -3, -9),
+        (1.3, 0.2, 1.4),
+        (2.5, 1, 3),
+        (-2.5, -1, -3),
+        (4.5, 3, 6),
+        (1.5, 3, 3),
+        (1.4, 3, 0),
+        (7, 7, 7),
+        (0.15, 0.1, 0.2),
+        (4.35, 0.1, 4.4),
+        (12345, 1000, 12000),
+        (0, 5, 0),
+        (0, -5, 0),
+        (5, 0, 0),
+        (5, -2, NUM_ERROR),
+        (-10, 3, NUM_ERROR),
+        ('10', '3', 9),
+        ('x', 3, VALUE_ERROR),
+        (10, 'x', VALUE_ERROR),
+        (NA_ERROR, 3, NA_ERROR),
+        (10, DIV0, DIV0),
+    )
+)
+def test_mround(number, multiple, expected):
+    assert mround(number, multiple) == expected
 
 
 @pytest.mark.parametrize(
