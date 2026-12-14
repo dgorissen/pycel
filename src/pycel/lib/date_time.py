@@ -105,8 +105,12 @@ def time_from_serialnumber(serialnumber):
     hours = math.floor(at_hours)
     at_mins = (at_hours - hours) * 60
     mins = math.floor(at_mins)
-    secs = (at_mins - mins) * 60
-    return hours % 24, mins, int(round(secs - 1.1E-6, 0))
+    secs = int(round((at_mins - mins) * 60 - 1.1E-6, 0))
+    if secs == 60:
+        # rounded up to the next minute, which can be the next hour or day
+        secs = 0
+        hours, mins = divmod(hours * 60 + mins + 1, 60)
+    return hours % 24, mins, secs
 
 
 def is_leap_year(year):

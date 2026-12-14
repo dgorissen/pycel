@@ -100,6 +100,12 @@ def test_time_from_serialnumber_microsecond(result, value):
         ((23, 59, 59), 0 - MICROSECOND * 5e5),
         ((23, 59, 59), 1 - MICROSECOND * 5e5),
         ((2, 24, 0), 1.1),
+        ((0, 0, 0), 1 - MICROSECOND * 2.5e5),
+        ((0, 0, 0), 1234 - MICROSECOND * 2.5e5),
+        ((0, 1, 0), (59.75 / 86400)),
+        ((1, 0, 0), (3599.75 / 86400)),
+        ((12, 30, 0), 0.5 + (1799.6 / 86400)),
+        ((0, 0, 59), (59.4 / 86400)),
     )
 )
 def test_time_from_serialnumber(result, value):
