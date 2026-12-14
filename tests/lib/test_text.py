@@ -34,6 +34,8 @@ from pycel.lib.text import (
     substitute,
     text as text_func,
     trim,
+    unichar,
+    unicode,
     upper,
     value,
 )
@@ -602,6 +604,56 @@ def test_text(text_value, value_format, expected):
 )
 def test_trim(text, expected):
     assert trim(text) == expected
+
+
+@pytest.mark.parametrize(
+    'number, expected', (
+        (65, 'A'),
+        (32, ' '),
+        (233, 'é'),
+        (8364, '€'),
+        (20013, '中'),
+        (128512, '😀'),
+        (131072, '\U00020000'),
+        (0x10FFFD, '\U0010FFFD'),
+        (65.7, 'A'),
+        ('66', 'B'),
+        (0, VALUE_ERROR),
+        (-1, VALUE_ERROR),
+        (0x110000, VALUE_ERROR),
+        (0xD800, NA_ERROR),
+        (0xDFFF, NA_ERROR),
+        ('x', VALUE_ERROR),
+        (DIV0, DIV0),
+    )
+)
+def test_unichar(number, expected):
+    assert unichar(number) == expected
+
+
+@pytest.mark.parametrize(
+    'text, expected', (
+        ('A', 65),
+        ('Alphabet', 65),
+        ('é', 233),
+        ('e\u0301', 101),
+        ('€', 8364),
+        ('中', 20013),
+        ('😀', 128512),
+        ('\ufeff', 65279),
+        (1, 49),
+        (True, 84),
+        ('', VALUE_ERROR),
+        (NA_ERROR, NA_ERROR),
+    )
+)
+def test_unicode(text, expected):
+    assert unicode(text) == expected
+
+
+@pytest.mark.parametrize('number', (1, 65, 233, 8364, 55295, 57344, 128512, 0x10FFFF))
+def test_unicode_of_unichar(number):
+    assert unicode(unichar(number)) == number
 
 
 @pytest.mark.parametrize(
