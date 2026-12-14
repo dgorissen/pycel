@@ -21,6 +21,7 @@ import dateutil.parser
 from pycel.excelutil import (
     coerce_to_number,
     ERROR_CODES,
+    flatten,
     is_number,
     NUM_ERROR,
     VALUE_ERROR,
@@ -538,9 +539,51 @@ def month(serial_number):
     return date_from_int(math.floor(serial_number))[1]
 
 
-# def networkdays(value):
+def _is_weekend(serial_number):
+    # serial number 1 is a Sunday
+    return (serial_number - 1) % 7 in (0, 6)
+
+
+def _holiday_serials(holidays):
+    """The whole serial numbers of the holidays, or an error"""
+    serials = set()
+    for holiday in flatten(holidays):
+        if holiday is None:
+            continue
+        if isinstance(holiday, str) or not is_number(holiday):
+            return holiday if holiday in ERROR_CODES else VALUE_ERROR
+        if holiday < 0:
+            return NUM_ERROR
+        serials.add(math.floor(holiday))
+    return serials
+
+
+def _weekdays_to(serial_number):
+    """The number of Monday to Friday days from serial number 1 up to and
+    including serial_number"""
+    weeks, days = divmod(serial_number, 7)
+    # days 1 to 6 of a week are Sunday to Friday
+    return weeks * 5 + max(days - 1, 0)
+
+
+@excel_helper(cse_params=(0, 1), number_params=(0, 1))
+def networkdays(start_date, end_date, holidays=None):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   networkdays-function-48e717bf-a7a3-495f-969e-5005e3eb18e7
+    if start_date < 0 or end_date < 0:
+        return NUM_ERROR
+    holidays = _holiday_serials(holidays)
+    if holidays in ERROR_CODES:
+        return holidays
+
+    start_date, end_date = math.floor(start_date), math.floor(end_date)
+    sign = 1
+    if start_date > end_date:
+        start_date, end_date, sign = end_date, start_date, -1
+    count = _weekdays_to(end_date) - _weekdays_to(start_date - 1)
+    count -= sum(start_date <= holiday <= end_date and not _is_weekend(holiday)
+                 for holiday in holidays)
+    return sign * count
 
 
 # def networkdays.intl(value):
@@ -646,9 +689,26 @@ def weekday(serial_number, return_type=1):
     #   weeknum-function-e5c43a03-b4ab-426c-b411-b18c13c75340
 
 
-# def workday(value):
+@excel_helper(cse_params=(0, 1), number_params=(0, 1))
+def workday(start_date, days, holidays=None):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   workday-function-f764a5b7-05fc-4494-9486-60d494efbf33
+    if start_date < 0:
+        return NUM_ERROR
+    holidays = _holiday_serials(holidays)
+    if holidays in ERROR_CODES:
+        return holidays
+
+    result = math.floor(start_date)
+    days = int(days)
+    step = 1 if days > 0 else -1
+    for _ in range(abs(days)):
+        result += step
+        while _is_weekend(result) or result in holidays:
+            result += step
+    if not 0 <= result < DATE_MAX_INT:
+        return NUM_ERROR
+    return result
 
 
 # def workday.intl(value):
