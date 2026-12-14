@@ -19,6 +19,8 @@ from pycel.excelutil import (
 )
 from pycel.lib.function_helpers import load_to_test_module
 from pycel.lib.text import (
+    char,
+    code,
     concat,
     concatenate,
     exact,
@@ -44,6 +46,62 @@ def test_text_ws(fixture_xls_copy):
     compiler = ExcelCompiler(fixture_xls_copy('text.xlsx'))
     result = compiler.validate_serialized()
     assert result == {}
+
+
+@pytest.mark.parametrize(
+    'number, expected', (
+        (65, 'A'),
+        (32, ' '),
+        (126, '~'),
+        (48, '0'),
+        (1, '\x01'),
+        (10, '\n'),
+        (128, '€'),
+        (129, '\x81'),
+        (150, '–'),
+        (200, 'È'),
+        (233, 'é'),
+        (255, 'ÿ'),
+        (65.9, 'A'),
+        ('65', 'A'),
+        (True, '\x01'),
+        (0, VALUE_ERROR),
+        (256, VALUE_ERROR),
+        (-1, VALUE_ERROR),
+        ('x', VALUE_ERROR),
+        (NA_ERROR, NA_ERROR),
+    )
+)
+def test_char(number, expected):
+    assert char(number) == expected
+
+
+@pytest.mark.parametrize(
+    'text, expected', (
+        ('A', 65),
+        ('Alphabet', 65),
+        ('a', 97),
+        (' ', 32),
+        ('€', 128),
+        ('\x81', 129),
+        ('–', 150),
+        ('é', 233),
+        ('ÿ', 255),
+        ('中', 63),
+        ('😀', 63),
+        (1, 49),
+        (True, 84),
+        ('', VALUE_ERROR),
+        (DIV0, DIV0),
+    )
+)
+def test_code(text, expected):
+    assert code(text) == expected
+
+
+@pytest.mark.parametrize('number', range(1, 256))
+def test_code_of_char(number):
+    assert code(char(number)) == number
 
 
 @pytest.mark.parametrize(
