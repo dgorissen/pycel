@@ -753,8 +753,23 @@ def value(text):
         pass
     result = number_text_to_float(text)
     if result is None and isinstance(text, str):
-        result = _date_time_text_to_serial(text)
+        fraction = RE_FRACTION.fullmatch(text)
+        if fraction:
+            # a whole number and a fraction, not a date: '-1 1/4' is -1.25
+            result = _fraction_to_float(*fraction.groups())
+        else:
+            result = _date_time_text_to_serial(text)
     return VALUE_ERROR if result is None else result
+
+
+RE_FRACTION = re.compile(r'\s*(-?)(\d+) +(\d+)/(\d+)\s*')
+
+
+def _fraction_to_float(sign, whole, numerator, denominator):
+    if int(denominator) == 0:
+        return None
+    result = int(whole) + int(numerator) / int(denominator)
+    return -result if sign else result
 
 
 def _date_time_text_to_serial(text):
@@ -780,8 +795,8 @@ def _date_time_text_to_serial(text):
 
 
 def _date_text_to_serial(text):
-    if not re.search(r'[-/]', text) or re.fullmatch(r'\d+ +\d+/\d+', text):
-        # dates have a - or / in them, and 1 1/2 is a fraction, not a date
+    if not re.search(r'[-/]', text):
+        # dates have a - or / in them
         return None
     date = datevalue(text)
     return None if isinstance(date, str) else date
