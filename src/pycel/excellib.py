@@ -223,11 +223,61 @@ def floor_precise(number, significance=1):
         significance, math.floor(_multiples(number, significance)))
 
 
+def _gcd_lcm_args(args):
+    # GCD and LCM truncate their arguments to integers, and any argument
+    # below zero or at or above 2**53 makes them return #NUM!
+    values = []
+    for arg in args:
+        if list_like(arg):
+            numbers = _numerics(arg)
+            if isinstance(numbers, str):
+                return numbers
+            values.extend(numbers)
+            continue
+        if arg in ERROR_CODES:
+            return arg
+        if isinstance(arg, bool):
+            return VALUE_ERROR
+        number = coerce_to_number(arg, convert_all=True)
+        if isinstance(number, str):
+            return VALUE_ERROR
+        values.append(number)
+    if any(not 0 <= value < 2 ** 53 for value in values):
+        return NUM_ERROR
+    return [int(value) for value in values]
+
+
+def gcd(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   gcd-function-d5107a51-69e3-461f-8e4c-ddfc21b5073a
+    values = _gcd_lcm_args(args)
+    if isinstance(values, str):
+        return values
+    result = 0
+    for value in values:
+        result = math.gcd(result, value)
+    return result
+
+
 @excel_math_func
 def int_(value1):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   INT-function-A6C4AF9E-356D-4369-AB6A-CB1FD9D343EF
     return math.floor(value1)
+
+
+def lcm(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   lcm-function-7152b67a-8bb5-4075-ae5c-06ede5563c94
+    values = _gcd_lcm_args(args)
+    if isinstance(values, str):
+        return values
+    result = 1
+    for value in values:
+        if value == 0:
+            return 0
+        result = result * value // math.gcd(result, value)
+    return result
 
 
 @excel_math_func

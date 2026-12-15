@@ -27,7 +27,9 @@ from pycel.excellib import (
     floor,
     floor_math,
     floor_precise,
+    gcd,
     int_,
+    lcm,
     ln,
     log,
     mod,
@@ -264,6 +266,49 @@ def test_factdouble(result, number):
         assert factdouble(number) == pytest.approx(result)
     else:
         assert factdouble(number) == result
+
+
+@pytest.mark.parametrize(
+    'expected, args', (
+        (1, (5, 2)),
+        (12, (24, 36)),
+        (12, (24.9, 36.9)),
+        (12, ('24', 36)),
+        (7, (7, )),
+        (5, (0, 5)),
+        (0, (0, 0)),
+        (4, (((8, 12), (16, None)), )),
+        (2, (((4, 'a'), (6, True)), )),
+        (NUM_ERROR, (-1, 5)),
+        (NUM_ERROR, (5, -0.5)),
+        (NUM_ERROR, (((4, -2), ), )),
+        (NUM_ERROR, (2 ** 53, 2)),
+        (VALUE_ERROR, (True, 2)),
+        (VALUE_ERROR, ('a', 2)),
+        (DIV0, (DIV0, 2)),
+        (NA_ERROR, (((4, NA_ERROR), ), )),
+    )
+)
+def test_gcd(expected, args):
+    assert gcd(*args) == expected
+
+
+@pytest.mark.parametrize(
+    'expected, args', (
+        (10, (5, 2)),
+        (72, (24, 36)),
+        (72, (24.9, 36.9)),
+        (7, (7, )),
+        (0, (0, 5)),
+        (24, (((8, 12), (6, None)), )),
+        (NUM_ERROR, (-1, 5)),
+        (NUM_ERROR, (((4, -2), ), )),
+        (VALUE_ERROR, (False, 2)),
+        (DIV0, (2, DIV0)),
+    )
+)
+def test_lcm(expected, args):
+    assert lcm(*args) == expected
 
 
 @pytest.mark.parametrize(
