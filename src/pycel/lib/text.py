@@ -287,6 +287,9 @@ class TextFormat:
         if self.TokenType.REPLACE in tokenized_formats[-1].types:
             # remove the string formatter on the end if present
             tokenized_formats = tokenized_formats[:-1]
+            if not tokenized_formats:
+                # with only a text section, numbers are shown as General
+                return self._general_converter(data)
 
         if data == 0 and len(tokenized_formats) > 2:
             tokenized_format = tokenized_formats[2]
@@ -331,6 +334,43 @@ class TextFormat:
         else:
             # return the format directly
             return ''.join(t.token for t in tokenized_format.tokens)
+
+    @staticmethod
+    def _general_converter(number_value) -> str:
+        """Format a number the way Excel's General format shows it (11 characters)"""
+        if abs(number_value) < 2.2250738585072014e-308:
+            # Excel treats subnormal numbers as zero
+            return '0'
+        sign = '-' if number_value < 0 else ''
+        # Excel works with the value rounded to 15 significant digits
+        value = Decimal('%.14e' % abs(number_value))
+        exponent = value.adjusted()
+        significant = len(value.normalize().as_tuple().digits)
+
+        # Fixed notation for 1E-4 up to 11 integer digits, and for smaller
+        # numbers whose digits all fit in 9 decimal places (0.000000002)
+        if -4 <= exponent <= 10 or (
+                -9 <= exponent < -4 and significant - exponent - 1 <= 9):
+            decimals = max(9 - max(exponent, 0), 0)
+            text = '{:f}'.format(value.quantize(
+                Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP))
+            if '.' in text:
+                text = text.rstrip('0').rstrip('.')
+            if len(text) <= 11:
+                return sign + text
+
+        # Scientific notation: 6 significant digits, 5 with 3-digit exponents
+        digits = 6 if abs(exponent) < 99 else 5
+        mantissa = value.scaleb(-exponent).quantize(
+            Decimal(1).scaleb(1 - digits), rounding=ROUND_HALF_UP)
+        if mantissa >= 10:
+            mantissa = mantissa.scaleb(-1)
+            exponent += 1
+        mantissa = '{:f}'.format(mantissa)
+        if '.' in mantissa:
+            mantissa = mantissa.rstrip('0').rstrip('.')
+        return '{}{}E{}{:02d}'.format(
+            sign, mantissa, '-' if exponent < 0 else '+', abs(exponent))
 
     def _round(self, number_value, tokenized: Tokenized):
         """Round the way the number is displayed, returns (rounded, decimals)"""
