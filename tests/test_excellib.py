@@ -27,10 +27,13 @@ from pycel.excellib import (
     floor,
     floor_math,
     floor_precise,
+    gcd,
     int_,
+    lcm,
     ln,
     log,
     mod,
+    mround,
     npv,
     odd,
     power,
@@ -266,6 +269,49 @@ def test_factdouble(result, number):
 
 
 @pytest.mark.parametrize(
+    'expected, args', (
+        (1, (5, 2)),
+        (12, (24, 36)),
+        (12, (24.9, 36.9)),
+        (12, ('24', 36)),
+        (7, (7, )),
+        (5, (0, 5)),
+        (0, (0, 0)),
+        (4, (((8, 12), (16, None)), )),
+        (2, (((4, 'a'), (6, True)), )),
+        (NUM_ERROR, (-1, 5)),
+        (NUM_ERROR, (5, -0.5)),
+        (NUM_ERROR, (((4, -2), ), )),
+        (NUM_ERROR, (2 ** 53, 2)),
+        (VALUE_ERROR, (True, 2)),
+        (VALUE_ERROR, ('a', 2)),
+        (DIV0, (DIV0, 2)),
+        (NA_ERROR, (((4, NA_ERROR), ), )),
+    )
+)
+def test_gcd(expected, args):
+    assert gcd(*args) == expected
+
+
+@pytest.mark.parametrize(
+    'expected, args', (
+        (10, (5, 2)),
+        (72, (24, 36)),
+        (72, (24.9, 36.9)),
+        (7, (7, )),
+        (0, (0, 5)),
+        (24, (((8, 12), (6, None)), )),
+        (NUM_ERROR, (-1, 5)),
+        (NUM_ERROR, (((4, -2), ), )),
+        (VALUE_ERROR, (False, 2)),
+        (DIV0, (2, DIV0)),
+    )
+)
+def test_lcm(expected, args):
+    assert lcm(*args) == expected
+
+
+@pytest.mark.parametrize(
     'expected, value',
     (
         (math.log(5), 5),
@@ -351,12 +397,45 @@ class TestMod:
 
 
 @pytest.mark.parametrize(
+    'number, multiple, expected', (
+        (10, 3, 9),
+        (-10, -3, -9),
+        (1.3, 0.2, 1.4),
+        (2.5, 1, 3),
+        (-2.5, -1, -3),
+        (4.5, 3, 6),
+        (1.5, 3, 3),
+        (1.4, 3, 0),
+        (7, 7, 7),
+        (0.15, 0.1, 0.2),
+        (4.35, 0.1, 4.4),
+        (12345, 1000, 12000),
+        (0, 5, 0),
+        (0, -5, 0),
+        (5, 0, 0),
+        (5, -2, NUM_ERROR),
+        (-10, 3, NUM_ERROR),
+        ('10', '3', 9),
+        ('x', 3, VALUE_ERROR),
+        (10, 'x', VALUE_ERROR),
+        (NA_ERROR, 3, NA_ERROR),
+        (10, DIV0, DIV0),
+    )
+)
+def test_mround(number, multiple, expected):
+    assert mround(number, multiple) == expected
+
+
+@pytest.mark.parametrize(
     'data, expected', (
         ((0.1, ((-10000,), (3000,), (4200,), (6800,))), 1188.44),
         ((0.08, ((1, 3), (2, 4))), 8.02572628005743),
         (("a", ((-10000,), (3000,), (4200,), (6800,))), VALUE_ERROR),
         ((0.08, (8000, 9200, 10000, 12000, 14500)), 41922.06),
         ((0.07, (8000, "a", 10000, True, 14500)), 28047.34),
+        # text that looks like a number is ignored in a range (#225)
+        ((0.1, ((-100,), ("0",), (115,))), -100 / 1.1 + 115 / 1.1 ** 2),
+        ((0.1, ((-100, "5", 115),)), -100 / 1.1 + 115 / 1.1 ** 2),
         ((0.08, (8000, 9200, 10000, 12000, 14500, -9000)), 40000 - 3749.47),
         ((NA_ERROR, (8000, 9200, 10000, 12000, 14500, -9000)), NA_ERROR),
         ((0.08, (8000, DIV0, 10000, 12000, 14500, -9000)), DIV0),

@@ -31,6 +31,7 @@ from pycel.excelutil import (
 )
 from pycel.lib.function_helpers import (
     excel_helper,
+    excel_math_func,
 )
 
 
@@ -635,9 +636,32 @@ def minifs(min_range, *args):
     #   negbinom-dist-function-c8239f89-c2d0-45bd-b6af-172e570f8599
 
 
-# def norm.dist(value):
+@excel_math_func
+def norm_dist(x, mean, standard_dev, cumulative):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   norm-dist-function-edb1cc14-a21c-4e53-839d-8082074c9f8d
+    if standard_dev <= 0:
+        return NUM_ERROR
+    z = (x - mean) / standard_dev
+    if cumulative:
+        return _std_norm_cdf(z)
+    return _std_norm_pdf(z) / standard_dev
+
+
+def _std_norm_cdf(z):
+    # erfc keeps the digits of a small lower tail, where 1 + erf(x) cancels
+    return 0.5 * math.erfc(-z / math.sqrt(2))
+
+
+def _std_norm_pdf(z):
+    return math.exp(-z * z / 2) / math.sqrt(2 * math.pi)
+
+
+@excel_math_func
+def normdist(x, mean, standard_dev, cumulative):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   normdist-function-126db625-c53e-4591-9a22-c9ff422d6d58
+    return norm_dist(x, mean, standard_dev, cumulative)
 
 
 # def norminv(value):
@@ -645,9 +669,18 @@ def minifs(min_range, *args):
     #   norminv-function-87981ab8-2de0-4cb0-b1aa-e21d4cb879b8
 
 
-# def norm.s.dist(value):
+@excel_math_func
+def norm_s_dist(z, cumulative):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   norm-s-dist-function-1e787282-3832-4520-a9ae-bd2a8d99ba88
+    return _std_norm_cdf(z) if cumulative else _std_norm_pdf(z)
+
+
+@excel_math_func
+def normsdist(z):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   normsdist-function-463369ea-0345-445d-802a-4ff0d6ce7cac
+    return _std_norm_cdf(z)
 
 
 # def norm.s.inv(value):

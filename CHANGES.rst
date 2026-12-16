@@ -44,6 +44,10 @@ Fixed
 * Fixed SUMPRODUCT() for scalar case (thanks @igheorghita)
 * Fixed TRIM() to strip leading and trailing spaces
 * Fixed TEXT() to round .5 ties away from zero, as Excel does (TEXT(2.5,"0") is "3")
+* Fixed TEXT() raising IndexError for a number when the format only has a text
+  section (TEXT(1.5,"@")); the number is shown as General, as Excel does
+* Fixed TEXT() to show a space for an unused ``?`` digit placeholder, and for the
+  thousands separator in front of it, instead of a zero (TEXT(1.5,"0.0?") is "1.5 ")
 * Fixed arithmetic operators to return #NUM! when the result is not a finite number (=1E+308*10, =10^400, =(-1)^0.5)
 * Fixed FIND() to return #VALUE! for start_num out of range, and to truncate fractional start_num
 * Fixed COUNTIF()/COUNTIFS() wildcard criteria to only match text cells instead
@@ -62,6 +66,10 @@ Fixed
 * Fixed validate_serialized() printing the same value twice in mismatch reports
 * Fixed EDATE() month-end clamping, and fractional months and out-of-range results in EDATE() and EOMONTH()
 * Fixed NPV() to return #DIV/0! for a rate of -1
+* Fixed NPV() to ignore text in a range or array, including text that looks
+  like a number, as Excel does (#225)
+* Fixed YEARFRAC() basis 1 for a span of exactly one year that includes
+  29 Feb, which returned 1.00137 instead of 1 (#224)
 * Fixed NOT() to work element-wise on ranges and arrays
 * Fixed RIGHT() to return an empty string for num_chars between 0 and 1
 * Fixed FACT() and FACTDOUBLE() to return #NUM! when the result overflows a

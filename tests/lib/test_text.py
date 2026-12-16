@@ -19,6 +19,8 @@ from pycel.excelutil import (
 )
 from pycel.lib.function_helpers import load_to_test_module
 from pycel.lib.text import (
+    char,
+    code,
     concat,
     concatenate,
     exact,
@@ -32,6 +34,8 @@ from pycel.lib.text import (
     substitute,
     text as text_func,
     trim,
+    unichar,
+    unicode,
     upper,
     value,
 )
@@ -44,6 +48,62 @@ def test_text_ws(fixture_xls_copy):
     compiler = ExcelCompiler(fixture_xls_copy('text.xlsx'))
     result = compiler.validate_serialized()
     assert result == {}
+
+
+@pytest.mark.parametrize(
+    'number, expected', (
+        (65, 'A'),
+        (32, ' '),
+        (126, '~'),
+        (48, '0'),
+        (1, '\x01'),
+        (10, '\n'),
+        (128, '€'),
+        (129, '\x81'),
+        (150, '–'),
+        (200, 'È'),
+        (233, 'é'),
+        (255, 'ÿ'),
+        (65.9, 'A'),
+        ('65', 'A'),
+        (True, '\x01'),
+        (0, VALUE_ERROR),
+        (256, VALUE_ERROR),
+        (-1, VALUE_ERROR),
+        ('x', VALUE_ERROR),
+        (NA_ERROR, NA_ERROR),
+    )
+)
+def test_char(number, expected):
+    assert char(number) == expected
+
+
+@pytest.mark.parametrize(
+    'text, expected', (
+        ('A', 65),
+        ('Alphabet', 65),
+        ('a', 97),
+        (' ', 32),
+        ('€', 128),
+        ('\x81', 129),
+        ('–', 150),
+        ('é', 233),
+        ('ÿ', 255),
+        ('中', 63),
+        ('😀', 63),
+        (1, 49),
+        (True, 84),
+        ('', VALUE_ERROR),
+        (DIV0, DIV0),
+    )
+)
+def test_code(text, expected):
+    assert code(text) == expected
+
+
+@pytest.mark.parametrize('number', range(1, 256))
+def test_code_of_char(number):
+    assert code(char(number)) == number
 
 
 @pytest.mark.parametrize(
@@ -437,6 +497,18 @@ def test_substitute(text, old_text, new_text, instance_num, expected):
         ('0', '#,#"ZZ"#.0z00', 'ZZ.0z00'),
         ('', '#,#"ZZ"#.0z00', ''),
         (-1, 'w;x@', '-w'),
+        (0, '@', '0'),
+        (1.5, '@', '1.5'),
+        (-1.5, '@ x', '-1.5'),
+        (1 / 3, '@', '0.333333333'),
+        (12345678901.5, '@', '12345678902'),
+        (123456789012, '@', '1.23457E+11'),
+        (2e-9, '@', '0.000000002'),
+        (2.1115915e-5, '@', '2.11159E-05'),
+        (1e-10, '@', '1E-10'),
+        (1.23456789e99, '@', '1.2346E+99'),
+        ('12', '"a"@"b"', '12'),
+        ('abc', '"a"@"b"', 'aabcb'),
         (890123.456789, ',#.00.0', ',890123.45.7'),
         (890123.456789, '.#', '890123.5'),
         (890123.456789, '%#', '%89012346'),
@@ -485,6 +557,41 @@ def test_substitute(text, old_text, new_text, instance_num, expected):
         (1234567, '0.0,0', '1234567.00'),
         (1234567, '0", "', '1234567, '),
 
+        # leading zeros get the thousands separators too
+        (12, '0,000', '0,012'),
+        (12, '00,000', '00,012'),
+        (0, '000,000', '000,000'),
+        (5, '#,#00', '05'),
+        (1234, '00,000', '01,234'),
+        (1234567, '00,000', '1,234,567'),
+        (12.345, '0,000.00', '0,012.35'),
+        (5, '000,000.00', '000,005.00'),
+        (0.5, '0,000%', '0,050%'),
+        (-12, '00,000', '-00,012'),
+        (-12, '00,000;(00,000)', '(00,012)'),
+        (1500, '00,000,', '00,002'),
+        (12, '"$"00,000', '$00,012'),
+        (12, '00,000.##', '00,012.'),
+
+        # an unused '?' shows a space, and so does its thousands separator
+        (1.5, '0.0?', '1.5 '),
+        (12.25, '0.0?', '12.25'),
+        (0, '0.??', '0.  '),
+        (1234.5, '0.00??', '1234.50  '),
+        (5, '??0', '  5'),
+        (-1.5, '??0', '-  2'),
+        (0.5, '?.0', ' .5'),
+        (0.5, '#,##?.??', ' .5 '),
+        (1.5, '0.?? "kg"', '1.5  kg'),
+        (0.05, '?0%', ' 5%'),
+        (12.25, '??,??0', '    12'),
+        (0, '?,???', '     '),
+        (5, '?,000', '  005'),
+        (5, '?,##0', '  5'),
+        (12.25, '0,???', '0, 12'),
+        (1234.5, '??,???,??0', '     1,235'),
+        (-1.5, '"$"?,??0.00', '-$    1.50'),
+
         # format parse errors
         (0, '\\', VALUE_ERROR),
         (0, 'a\\a', 'aa'),
@@ -528,6 +635,56 @@ def test_text(text_value, value_format, expected):
 )
 def test_trim(text, expected):
     assert trim(text) == expected
+
+
+@pytest.mark.parametrize(
+    'number, expected', (
+        (65, 'A'),
+        (32, ' '),
+        (233, 'é'),
+        (8364, '€'),
+        (20013, '中'),
+        (128512, '😀'),
+        (131072, '\U00020000'),
+        (0x10FFFD, '\U0010FFFD'),
+        (65.7, 'A'),
+        ('66', 'B'),
+        (0, VALUE_ERROR),
+        (-1, VALUE_ERROR),
+        (0x110000, VALUE_ERROR),
+        (0xD800, NA_ERROR),
+        (0xDFFF, NA_ERROR),
+        ('x', VALUE_ERROR),
+        (DIV0, DIV0),
+    )
+)
+def test_unichar(number, expected):
+    assert unichar(number) == expected
+
+
+@pytest.mark.parametrize(
+    'text, expected', (
+        ('A', 65),
+        ('Alphabet', 65),
+        ('é', 233),
+        ('e\u0301', 101),
+        ('€', 8364),
+        ('中', 20013),
+        ('😀', 128512),
+        ('\ufeff', 65279),
+        (1, 49),
+        (True, 84),
+        ('', VALUE_ERROR),
+        (NA_ERROR, NA_ERROR),
+    )
+)
+def test_unicode(text, expected):
+    assert unicode(text) == expected
+
+
+@pytest.mark.parametrize('number', (1, 65, 233, 8364, 55295, 57344, 128512, 0x10FFFF))
+def test_unicode_of_unichar(number):
+    assert unicode(unichar(number)) == number
 
 
 @pytest.mark.parametrize(
@@ -619,7 +776,14 @@ def test_upper(text, expected):
         (' 6:00 PM ', 0.75),
         ('2024-03-05 18:00', 45356.75),
         ('3/5/2024 6:00 PM', 45356.75),
-        ('1 1/2', VALUE_ERROR),
+        ('1 1/2', 1.5),
+        ('-1 1/4', -1.25),
+        ('0 3/4', 0.75),
+        (' 2 1/2 ', 2.5),
+        ('10 5/8', 10.625),
+        ('1 1/0', VALUE_ERROR),
+        ('1 1/x', VALUE_ERROR),
+        ('1 1/2/3', VALUE_ERROR),
         ('X 12:00', VALUE_ERROR),
         ('12:00 X', VALUE_ERROR),
         ('Jan', VALUE_ERROR),

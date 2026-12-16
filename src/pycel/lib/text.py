@@ -24,6 +24,7 @@ from pycel.excelutil import (
     ERROR_CODES,
     flatten,
     is_python_only_number,
+    NA_ERROR,
     number_text_to_float,
     VALUE_ERROR,
 )
@@ -43,7 +44,8 @@ class TextFormat:
     FORMAT_NUMBER = set('0#?.,%')
     FORMAT_PLACEHOLDER = set('#0?')
     DIGITS = set('0123456789')
-    NUMBER_TOKEN_MATCH = {'#': None, '0': '0', '?': '0'}
+    # an unused '?' shows a space, so that decimal points line up
+    NUMBER_TOKEN_MATCH = {'#': None, '0': '0', '?': ' '}
 
     class TokenType(Enum):
         STRING = 1
@@ -286,6 +288,9 @@ class TextFormat:
         if self.TokenType.REPLACE in tokenized_formats[-1].types:
             # remove the string formatter on the end if present
             tokenized_formats = tokenized_formats[:-1]
+            if not tokenized_formats:
+                # with only a text section, numbers are shown as General
+                return self._general_converter(data)
 
         if data == 0 and len(tokenized_formats) > 2:
             tokenized_format = tokenized_formats[2]
@@ -331,6 +336,43 @@ class TextFormat:
             # return the format directly
             return ''.join(t.token for t in tokenized_format.tokens)
 
+    @staticmethod
+    def _general_converter(number_value) -> str:
+        """Format a number the way Excel's General format shows it (11 characters)"""
+        if abs(number_value) < 2.2250738585072014e-308:
+            # Excel treats subnormal numbers as zero
+            return '0'
+        sign = '-' if number_value < 0 else ''
+        # Excel works with the value rounded to 15 significant digits
+        value = Decimal('%.14e' % abs(number_value))
+        exponent = value.adjusted()
+        significant = len(value.normalize().as_tuple().digits)
+
+        # Fixed notation for 1E-4 up to 11 integer digits, and for smaller
+        # numbers whose digits all fit in 9 decimal places (0.000000002)
+        if -4 <= exponent <= 10 or (
+                -9 <= exponent < -4 and significant - exponent - 1 <= 9):
+            decimals = max(9 - max(exponent, 0), 0)
+            text = '{:f}'.format(value.quantize(
+                Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP))
+            if '.' in text:
+                text = text.rstrip('0').rstrip('.')
+            if len(text) <= 11:
+                return sign + text
+
+        # Scientific notation: 6 significant digits, 5 with 3-digit exponents
+        digits = 6 if abs(exponent) < 99 else 5
+        mantissa = value.scaleb(-exponent).quantize(
+            Decimal(1).scaleb(1 - digits), rounding=ROUND_HALF_UP)
+        if mantissa >= 10:
+            mantissa = mantissa.scaleb(-1)
+            exponent += 1
+        mantissa = '{:f}'.format(mantissa)
+        if '.' in mantissa:
+            mantissa = mantissa.rstrip('0').rstrip('.')
+        return '{}{}E{}{:02d}'.format(
+            sign, mantissa, '-' if exponent < 0 else '+', abs(exponent))
+
     def _round(self, number_value, tokenized: Tokenized):
         """Round the way the number is displayed, returns (rounded, decimals)"""
         number_value *= 100 ** tokenized.percents
@@ -355,6 +397,10 @@ class TextFormat:
         number_value, decimals = self._round(number_value, tokenized)
         thousands = self.thousands_format if tokenized.thousands else ''
 
+        tokens_iter = iter(tokenized.tokens)
+        left_side_tokens = tuple(it.takewhile(lambda t: t.token != '.', tokens_iter))
+        right_side_tokens = tuple(tokens_iter)
+
         if tokenized.decimal:
             left_side, right_side = f'{number_value:#{thousands}.{decimals}f}'.split('.')
             right_side = right_side.rstrip('0')
@@ -363,21 +409,22 @@ class TextFormat:
             right_side = None
         left_side = left_side.lstrip('0')
 
-        tokens_iter = iter(tokenized.tokens)
-        left_side_tokens = tuple(it.takewhile(lambda t: t.token != '.', tokens_iter))
-        right_side_tokens = tuple(tokens_iter)
-
-        left = tuple(self._number_token_converter(left_side_tokens, left_side, left_side=True))
+        # the padding '0' and '?' placeholders are grouped too:
+        # TEXT(12,"0,000") = "0,012" and TEXT(12,"?,??0") = "   12"
+        separator = format(1000, thousands)[1:-3] if thousands else ''
+        left = tuple(self._number_token_converter(
+            left_side_tokens, left_side, left_side=True, separator=separator))
         if tokenized.decimal:
             right_side = "".join(self._number_token_converter(right_side_tokens, right_side))
             return f'{"".join(left[::-1])}.{right_side}'
         else:
             return ''.join(left[::-1])
 
-    def _number_token_converter(self, tokens, number, left_side=False):
+    def _number_token_converter(self, tokens, number, left_side=False, separator=''):
         digits_iter = iter(number[::-1] if left_side else number)
         result = []
         filler = []
+        position = 0
         for token in (tokens[::-1] if left_side else tokens):
             if token.type == self.TokenType.STRING:
                 filler.extend(iter(token.token[::-1] if left_side else token.token))
@@ -385,13 +432,19 @@ class TextFormat:
                 result.extend(filler)
                 filler = []
                 for i in range(len(token.token)):
-                    c = next(digits_iter, self.NUMBER_TOKEN_MATCH[token.token[0]])
+                    c = next(digits_iter, None)
+                    if c is not None and c not in self.DIGITS:
+                        # a thousands separator does not use up a placeholder
+                        result.append(c)
+                        c = next(digits_iter, None)
+                    if c is None:
+                        c = self.NUMBER_TOKEN_MATCH[token.token[0]]
+                        if c is not None and separator and position and position % 3 == 0:
+                            # a padding '?' turns its separator into a space
+                            result.append(separator if c == '0' else ' ')
                     if c is not None:
                         result.append(c)
-                        if c not in self.DIGITS:
-                            c = next(digits_iter, self.NUMBER_TOKEN_MATCH[token.token[0]])
-                            if c is not None:  # pragma: no cover
-                                result.append(c)
+                    position += 1
         result.extend(digits_iter)
         result.extend(filler)
         return result
@@ -407,9 +460,24 @@ class TextFormat:
 #   bahttext-function-5ba4d0b4-abd3-4325-8d22-7a92d59aab9c
 
 
-# def char(text):
-# Excel reference: https://support.microsoft.com/en-us/office/
-#   char-function-bbd249c8-b36e-4a91-8017-1c133f9b837a
+# CHAR() and CODE() use the Windows ANSI character set (code page 1252),
+# where 128 is the euro sign. The five bytes it leaves undefined map to the
+# control characters with the same number.
+def _char_1252(number):
+    try:
+        return bytes((number, )).decode('cp1252')
+    except UnicodeDecodeError:
+        return chr(number)
+
+
+@excel_helper(cse_params=0, number_params=0)
+def char(number):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   char-function-bbd249c8-b36e-4a91-8017-1c133f9b837a
+    number = int(number)
+    if not 1 <= number <= 255:
+        return VALUE_ERROR
+    return _char_1252(number)
 
 
 # def clean(text):
@@ -417,9 +485,20 @@ class TextFormat:
 #   clean-function-26f3d7c5-475f-4a9c-90e5-4b8ba987ba41
 
 
-# def code(text):
-# Excel reference: https://support.microsoft.com/en-us/office/
-#   code-function-c32b692b-2ed0-4a04-bdd9-75640144b928
+@excel_helper(cse_params=0, str_params=0)
+def code(text):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   code-function-c32b692b-2ed0-4a04-bdd9-75640144b928
+    if not text:
+        return VALUE_ERROR
+    first = text[0]
+    if ord(first) < 256 and _char_1252(ord(first)) == first:
+        return ord(first)
+    try:
+        return first.encode('cp1252')[0]
+    except UnicodeEncodeError:
+        # Excel shows a character outside the character set as ?
+        return ord('?')
 
 
 def concat(*args):
@@ -668,14 +747,26 @@ def trim(text):
     return RE_MULTI_SPACE.sub(' ', text.strip(' '))
 
 
-# def unichar(text):
+@excel_helper(cse_params=0, number_params=0)
+def unichar(number):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   unichar-function-ffeb64f5-f131-44c6-b332-5cd72f0659b8
+    number = int(number)
+    if not 1 <= number <= 0x10FFFF:
+        return VALUE_ERROR
+    if 0xD800 <= number <= 0xDFFF:
+        # a lone surrogate is not a character
+        return NA_ERROR
+    return chr(number)
 
 
-# def unicode(text):
+@excel_helper(cse_params=0, str_params=0)
+def unicode(text):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   unicode-function-adb74aaa-a2a5-4dde-aff6-966e4e81f16f
+    if not text:
+        return VALUE_ERROR
+    return ord(text[0])
 
 
 @excel_helper(cse_params=0, str_params=0)
@@ -701,8 +792,23 @@ def value(text):
         pass
     result = number_text_to_float(text)
     if result is None and isinstance(text, str):
-        result = _date_time_text_to_serial(text)
+        fraction = RE_FRACTION.fullmatch(text)
+        if fraction:
+            # a whole number and a fraction, not a date: '-1 1/4' is -1.25
+            result = _fraction_to_float(*fraction.groups())
+        else:
+            result = _date_time_text_to_serial(text)
     return VALUE_ERROR if result is None else result
+
+
+RE_FRACTION = re.compile(r'\s*(-?)(\d+) +(\d+)/(\d+)\s*')
+
+
+def _fraction_to_float(sign, whole, numerator, denominator):
+    if int(denominator) == 0:
+        return None
+    result = int(whole) + int(numerator) / int(denominator)
+    return -result if sign else result
 
 
 def _date_time_text_to_serial(text):
@@ -728,8 +834,8 @@ def _date_time_text_to_serial(text):
 
 
 def _date_text_to_serial(text):
-    if not re.search(r'[-/]', text) or re.fullmatch(r'\d+ +\d+/\d+', text):
-        # dates have a - or / in them, and 1 1/2 is a fraction, not a date
+    if not re.search(r'[-/]', text):
+        # dates have a - or / in them
         return None
     date = datevalue(text)
     return None if isinstance(date, str) else date

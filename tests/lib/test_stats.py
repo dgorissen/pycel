@@ -42,6 +42,10 @@ from pycel.lib.stats import (
     maxifs,
     min_,
     minifs,
+    norm_dist,
+    norm_s_dist,
+    normdist,
+    normsdist,
     slope,
     small,
     trend,
@@ -322,6 +326,71 @@ class TestVariousIfsSizing:
 )
 def test_large(data, k, expected):
     assert large(data, k) == expected
+
+
+@pytest.mark.parametrize(
+    'z, expected', (
+        (-37.5, 4.605353009581955e-308),
+        (-30, 4.906713927148187e-198),
+        (-10, 7.619853024160525e-24),
+        (-3, 0.0013498980316300946),
+        (-1E-10, 0.49999999996010575),
+        (0, 0.5),
+        (1E-10, 0.5000000000398942),
+        (1, 0.8413447460685429),
+        (1.96, 0.9750021048517795),
+        (3, 0.9986501019683699),
+        (40, 1.0),
+    )
+)
+def test_norm_s_dist_cumulative(z, expected):
+    assert norm_s_dist(z, True) == pytest.approx(expected, rel=1e-12)
+    assert normsdist(z) == pytest.approx(expected, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    'z, expected', (
+        (0, 0.3989422804014327),
+        (1, 0.24197072451914337),
+        (-2, 0.05399096651318806),
+        (40, 0.0),
+    )
+)
+def test_norm_s_dist_density(z, expected):
+    assert norm_s_dist(z, False) == pytest.approx(expected, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    'x, mean, standard_dev, cumulative, expected', (
+        # the examples in the Excel documentation
+        (42, 40, 1.5, True, 0.9087887802741321),
+        (42, 40, 1.5, False, 0.10934004978399575),
+        (40, 40, 1.5, True, 0.5),
+        (-5, 0, 2, True, 0.006209665325776132),
+        (42, 40, 1.5, 1, 0.9087887802741321),
+        (42, 40, 1.5, 0, 0.10934004978399575),
+        ('42', 40, 1.5, True, 0.9087887802741321),
+        (42, 40, 0, True, NUM_ERROR),
+        (42, 40, -1.5, False, NUM_ERROR),
+        ('x', 40, 1.5, True, VALUE_ERROR),
+        (42, 40, 1.5, 'x', VALUE_ERROR),
+        (NA_ERROR, 40, 1.5, True, NA_ERROR),
+        (42, DIV0, 1.5, True, DIV0),
+    )
+)
+def test_norm_dist(x, mean, standard_dev, cumulative, expected):
+    for function in (norm_dist, normdist):
+        result = function(x, mean, standard_dev, cumulative)
+        if isinstance(expected, str):
+            assert result == expected
+        else:
+            assert result == pytest.approx(expected, rel=1e-12)
+
+
+def test_norm_s_dist_errors():
+    assert norm_s_dist('x', True) == VALUE_ERROR
+    assert norm_s_dist(1, NA_ERROR) == NA_ERROR
+    assert normsdist(DIV0) == DIV0
 
 
 @pytest.mark.parametrize(

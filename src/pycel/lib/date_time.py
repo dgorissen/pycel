@@ -21,6 +21,7 @@ import dateutil.parser
 from pycel.excelutil import (
     coerce_to_number,
     ERROR_CODES,
+    flatten,
     is_number,
     NUM_ERROR,
     VALUE_ERROR,
@@ -105,8 +106,12 @@ def time_from_serialnumber(serialnumber):
     hours = math.floor(at_hours)
     at_mins = (at_hours - hours) * 60
     mins = math.floor(at_mins)
-    secs = (at_mins - mins) * 60
-    return hours % 24, mins, int(round(secs - 1.1E-6, 0))
+    secs = int(round((at_mins - mins) * 60 - 1.1E-6, 0))
+    if secs == 60:
+        # rounded up to the next minute, which can be the next hour or day
+        secs = 0
+        hours, mins = divmod(hours * 60 + mins + 1, 60)
+    return hours % 24, mins, secs
 
 
 def is_leap_year(year):
@@ -178,7 +183,12 @@ def yearfrac_basis_1(beg, end):
     #   finmath/time/daycount/DayCountConvention_ACT_ACT_YEARFRAC.java
     delta = date(*end) - date(*beg)
 
-    if delta <= 365:
+    # Excel treats the span as one year or less when the end date is no
+    # later than the same month and day of the following year.  Testing
+    # delta <= 365 instead sent spans like 2024-01-01 to 2025-01-01
+    # (366 days, including 29 Feb) to the multi-year average.  (#224)
+    if beg[0] == end[0] or (
+            end[0] == beg[0] + 1 and end[1:] <= beg[1:]):
         if (is_leap_year(beg[0]) and date(*beg) <= date(beg[0], 2, 29) or
             is_leap_year(end[0]) and date(*end) >= date(end[0], 2, 29) or
                 is_leap_year(beg[0]) and is_leap_year(end[0])):
@@ -572,9 +582,19 @@ def hour(serial_number):
     return time_from_serialnumber(serial_number)[0]
 
 
-# def isoweeknum(value):
+@serial_number_wrapper
+def isoweeknum(serial_number):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   isoweeknum-function-1c2d0afe-d25b-4ab1-8894-8d0520e90e0e
+    return _iso_week_number(math.floor(serial_number))
+
+
+def _iso_week_number(serial_number):
+    # an ISO week belongs to the year that has its Thursday;
+    # serial number 2 is a Monday
+    thursday = serial_number - (serial_number - 2) % 7 + 3
+    jan_1 = date(date_from_int(thursday)[0], 1, 1)
+    return (thursday - jan_1) // 7 + 1
 
 
 @time_value_wrapper
@@ -591,9 +611,51 @@ def month(serial_number):
     return date_from_int(math.floor(serial_number))[1]
 
 
-# def networkdays(value):
+def _is_weekend(serial_number):
+    # serial number 1 is a Sunday
+    return (serial_number - 1) % 7 in (0, 6)
+
+
+def _holiday_serials(holidays):
+    """The whole serial numbers of the holidays, or an error"""
+    serials = set()
+    for holiday in flatten(holidays):
+        if holiday is None:
+            continue
+        if isinstance(holiday, str) or not is_number(holiday):
+            return holiday if holiday in ERROR_CODES else VALUE_ERROR
+        if holiday < 0:
+            return NUM_ERROR
+        serials.add(math.floor(holiday))
+    return serials
+
+
+def _weekdays_to(serial_number):
+    """The number of Monday to Friday days from serial number 1 up to and
+    including serial_number"""
+    weeks, days = divmod(serial_number, 7)
+    # days 1 to 6 of a week are Sunday to Friday
+    return weeks * 5 + max(days - 1, 0)
+
+
+@excel_helper(cse_params=(0, 1), number_params=(0, 1))
+def networkdays(start_date, end_date, holidays=None):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   networkdays-function-48e717bf-a7a3-495f-969e-5005e3eb18e7
+    if start_date < 0 or end_date < 0:
+        return NUM_ERROR
+    holidays = _holiday_serials(holidays)
+    if holidays in ERROR_CODES:
+        return holidays
+
+    start_date, end_date = math.floor(start_date), math.floor(end_date)
+    sign = 1
+    if start_date > end_date:
+        start_date, end_date, sign = end_date, start_date, -1
+    count = _weekdays_to(end_date) - _weekdays_to(start_date - 1)
+    count -= sum(start_date <= holiday <= end_date and not _is_weekend(holiday)
+                 for holiday in holidays)
+    return sign * count
 
 
 # def networkdays.intl(value):
@@ -694,14 +756,51 @@ def weekday(serial_number, return_type=1):
     return (math.floor(serial_number) - 1 - first_day) % 7 + first_number
 
 
-# def weeknum(serial_number, return_Type=1):
+# return_type -> day the week starts on, Sunday is day 0
+WEEKNUM_RETURN_TYPES = {
+    1: 0, 2: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6, 17: 0,
+}
+
+
+@excel_helper(number_params=-1)
+def weeknum(serial_number, return_type=1):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   weeknum-function-e5c43a03-b4ab-426c-b411-b18c13c75340
+    return_type = int(return_type)
+    if serial_number < 0 or (
+            return_type != 21 and return_type not in WEEKNUM_RETURN_TYPES):
+        return NUM_ERROR
+    serial_number = math.floor(serial_number)
+    if return_type == 21:
+        return _iso_week_number(serial_number)
+
+    # the week with January 1st is week 1, and a week starts on first_day
+    first_day = WEEKNUM_RETURN_TYPES[return_type]
+    jan_1 = date(date_from_int(serial_number)[0], 1, 1)
+    jan_1_offset = (jan_1 - 1 - first_day) % 7
+    return (serial_number - jan_1 + jan_1_offset) // 7 + 1
 
 
-# def workday(value):
+@excel_helper(cse_params=(0, 1), number_params=(0, 1))
+def workday(start_date, days, holidays=None):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   workday-function-f764a5b7-05fc-4494-9486-60d494efbf33
+    if start_date < 0:
+        return NUM_ERROR
+    holidays = _holiday_serials(holidays)
+    if holidays in ERROR_CODES:
+        return holidays
+
+    result = math.floor(start_date)
+    days = int(days)
+    step = 1 if days > 0 else -1
+    for _ in range(abs(days)):
+        result += step
+        while _is_weekend(result) or result in holidays:
+            result += step
+    if not 0 <= result < DATE_MAX_INT:
+        return NUM_ERROR
+    return result
 
 
 # def workday.intl(value):
