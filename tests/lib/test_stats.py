@@ -7,6 +7,8 @@
 # You may obtain a copy of the Licence at:
 #   https://www.gnu.org/licenses/gpl-3.0.en.html
 
+import math
+
 import pytest
 
 import pycel.excellib
@@ -42,6 +44,10 @@ from pycel.lib.stats import (
     maxifs,
     min_,
     minifs,
+    norm_inv,
+    norm_s_inv,
+    norminv,
+    normsinv,
     norm_dist,
     norm_s_dist,
     normdist,
@@ -329,6 +335,64 @@ def test_large(data, k, expected):
 
 
 @pytest.mark.parametrize(
+    'probability, expected', (
+        (1E-20, -9.2623400897984076),
+        (1E-10, -6.3613409024040562),
+        (0.001, -3.0902323061678135),
+        (0.02, -2.053748910631823),
+        (0.1, -1.2815515655446004),
+        (0.3, -0.52440051270804082),
+        (0.5, 0),
+        (0.7, 0.52440051270804066),
+        (0.908789, 1.3333346730441),
+        (0.975, 1.9599639845400539),
+        (0.999999, 4.7534243088170878),
+        (1 - 1E-12, 7.0344869100478352),
+    )
+)
+def test_norm_s_inv(probability, expected):
+    assert norm_s_inv(probability) == pytest.approx(expected, rel=1e-14, abs=1e-15)
+    assert normsinv(probability) == pytest.approx(expected, rel=1e-14, abs=1e-15)
+
+
+@pytest.mark.parametrize(
+    'probability', (1E-300, 1E-100, 1E-15, 0.01, 0.25, 0.6, 0.95, 0.999))
+def test_norm_s_inv_round_trip(probability):
+    z = norm_s_inv(probability)
+    assert 0.5 * math.erfc(-z / math.sqrt(2)) == pytest.approx(probability, rel=1e-13)
+
+
+@pytest.mark.parametrize(
+    'probability, mean, standard_dev, expected', (
+        # the example in the Excel documentation
+        (0.908789, 40, 1.5, 42.000002),
+        (0.5, 40, 1.5, 40),
+        ('0.5', 40, 1.5, 40),
+        (0, 40, 1.5, NUM_ERROR),
+        (1, 40, 1.5, NUM_ERROR),
+        (-0.1, 40, 1.5, NUM_ERROR),
+        (0.5, 40, 0, NUM_ERROR),
+        (0.5, 40, -1.5, NUM_ERROR),
+        ('x', 40, 1.5, VALUE_ERROR),
+        (0.5, 'x', 1.5, VALUE_ERROR),
+        (NA_ERROR, 40, 1.5, NA_ERROR),
+        (0.5, 40, DIV0, DIV0),
+    )
+)
+def test_norm_inv(probability, mean, standard_dev, expected):
+    for function in (norm_inv, norminv):
+        result = function(probability, mean, standard_dev)
+        if isinstance(expected, str):
+            assert result == expected
+        else:
+            assert result == pytest.approx(expected, rel=1e-7)
+
+
+@pytest.mark.parametrize('probability, expected', (
+    (0, NUM_ERROR), (1, NUM_ERROR), (2, NUM_ERROR), ('x', VALUE_ERROR), (DIV0, DIV0)))
+def test_norm_s_inv_errors(probability, expected):
+    assert norm_s_inv(probability) == expected
+    assert normsinv(probability) == expected
     'z, expected', (
         (-37.5, 4.605353009581955e-308),
         (-30, 4.906713927148187e-198),
