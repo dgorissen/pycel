@@ -26,6 +26,8 @@ from pycel.lib.date_time import (
     DATE_ZERO,
     DateTimeFormatter,
     datevalue,
+    days,
+    days360,
     edate,
     eomonth,
     is_leap_year,
@@ -607,6 +609,71 @@ def test_weekday(serial_number, return_type, expected):
 
 
 @pytest.mark.parametrize(
+    'end_date, start_date, expected', (
+        (45000, 44000, 1000),
+        (44000, 45000, -1000),
+        (45000.9, 44000.1, 1000),
+        (34075, 34237, -162),
+        ('2021-03-15', '2021-02-01', 42),
+        ('3/15/2021', 44228, 42),
+        ('44270', 44228, 42),
+        (None, 1, -1),
+        (-1, 1, NUM_ERROR),
+        (1, -1, NUM_ERROR),
+        ('x', 1, VALUE_ERROR),
+        (1, 'x', VALUE_ERROR),
+        (DIV0, 1, DIV0),
+        (1, DIV0, DIV0),
+    )
+)
+def test_days(end_date, start_date, expected):
+    assert days(end_date, start_date) == expected
+
+
+def _serial(year, month, day):
+    return date(year, month, day)
+
+
+@pytest.mark.parametrize(
+    'start_date, end_date, us_result, eu_result', (
+        ((2011, 1, 30), (2011, 2, 1), 1, 1),
+        ((2011, 1, 1), (2011, 12, 31), 360, 359),
+        ((2011, 1, 1), (2011, 2, 1), 30, 30),
+        ((2011, 2, 28), (2011, 3, 31), 30, 32),
+        ((2012, 2, 29), (2012, 3, 31), 30, 31),
+        ((2012, 2, 28), (2012, 3, 31), 33, 32),
+        ((2011, 3, 31), (2011, 2, 28), -32, -32),
+        ((2011, 1, 31), (2011, 3, 31), 60, 60),
+        ((2011, 1, 15), (2011, 1, 31), 16, 15),
+        ((2011, 2, 28), (2011, 2, 28), -2, 0),
+        ((2024, 12, 31), (2024, 1, 31), -330, -330),
+        ((2023, 2, 28), (2024, 2, 29), 359, 361),
+        ((1993, 4, 16), (1993, 9, 25), 159, 159),
+        ((1900, 2, 29), (1900, 3, 31), 30, 31),
+    )
+)
+def test_days360(start_date, end_date, us_result, eu_result):
+    start_date = _serial(*start_date)
+    end_date = _serial(*end_date)
+    assert days360(start_date, end_date) == us_result
+    assert days360(start_date, end_date, False) == us_result
+    assert days360(start_date, end_date, True) == eu_result
+
+
+@pytest.mark.parametrize(
+    'start_date, end_date, method, expected', (
+        ('2011-01-30', '2011-02-01', False, 1),
+        (40573.7, 40575.2, 0, 1),
+        (40573, 40575, 1, 1),
+        (-1, 40575, False, NUM_ERROR),
+        ('x', 40575, False, VALUE_ERROR),
+        (40573, 'x', False, VALUE_ERROR),
+        (40573, 40575, 'x', VALUE_ERROR),
+        (NUM_ERROR, 40575, False, NUM_ERROR),
+    )
+)
+def test_days360_arguments(start_date, end_date, method, expected):
+    assert days360(start_date, end_date, method) == expected
     'start_date, end_date, holidays, expected', (
         # 2024-01-01 is a Monday
         (45292, 45322, None, 23),

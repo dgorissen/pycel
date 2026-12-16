@@ -478,14 +478,67 @@ def day(serial_number):
     return date_from_int(math.floor(serial_number))[2]
 
 
-# def days(value):
+def _date_serial(value):
+    """A date argument as a whole serial number: numbers or date text"""
+    if isinstance(value, str):
+        number = coerce_to_number(value, convert_all=True)
+        value = datevalue(value) if isinstance(number, str) else number
+        if value in ERROR_CODES:
+            return value
+    elif value is None:
+        value = 0
+    if value < 0:
+        return NUM_ERROR
+    return math.floor(value)
+
+
+@excel_helper(cse_params=-1)
+def days(end_date, start_date):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   days-function-57740535-d549-4395-8728-0f07bff0b9df
+    end_date = _date_serial(end_date)
+    if end_date in ERROR_CODES:
+        return end_date
+    start_date = _date_serial(start_date)
+    if start_date in ERROR_CODES:
+        return start_date
+    return end_date - start_date
 
 
-# def days360(value):
+@excel_helper(cse_params=-1)
+def days360(start_date, end_date, method=False):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   days360-function-b9a509fd-49ef-407e-94df-0cbda5718c2a
+    if isinstance(method, str):
+        if method.upper() in ('TRUE', 'FALSE'):
+            method = method.upper() == 'TRUE'
+        else:
+            method = coerce_to_number(method)
+            if isinstance(method, str):
+                return VALUE_ERROR
+    start_date = _date_serial(start_date)
+    if start_date in ERROR_CODES:
+        return start_date
+    end_date = _date_serial(end_date)
+    if end_date in ERROR_CODES:
+        return end_date
+
+    start_y, start_m, start_d = date_from_int(start_date)
+    end_y, end_m, end_d = date_from_int(end_date)
+    if method:
+        # European method: the 31st of a month becomes the 30th
+        start_d = min(start_d, 30)
+        end_d = min(end_d, 30)
+    else:
+        # U.S. (NASD) method, as Excel does it: a start date on the last
+        # day of a month becomes the 30th, and an end date on the 31st
+        # becomes the 30th if the start date is then the 30th
+        if start_d == max_days_in_month(start_m, start_y):
+            start_d = 30
+        if end_d == 31 and start_d == 30:
+            end_d = 30
+    months = (end_y - start_y) * 12 + end_m - start_m
+    return months * 30 + end_d - start_d
 
 
 @excel_helper(err_str_params=-1)
