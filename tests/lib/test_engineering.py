@@ -74,6 +74,38 @@ def test_base2dec(value, base, expected):
     assert compare_result(expected, mapped[base](value))
 
 
+@pytest.mark.parametrize(
+    'value, base, expected', (
+        ('', 2, 0),
+        ('', 8, 0),
+        ('', 16, 0),
+        ('0x1F', 16, '#NUM!'),
+        ('0X1F', 16, '#NUM!'),
+        ('0b101', 2, '#NUM!'),
+        ('0o17', 8, '#NUM!'),
+        (' 1F', 16, '#NUM!'),
+        ('1F ', 16, '#NUM!'),
+        ('\t1', 2, '#NUM!'),
+        ('+10', 8, '#NUM!'),
+        ('-1', 16, '#NUM!'),
+        ('1_0', 2, '#NUM!'),
+        ('1_0', 16, '#NUM!'),
+        ('\u0661', 16, '#NUM!'),
+        ('ff', 16, 255),
+    )
+)
+def test_base2dec_digits_only(value, base, expected):
+    # Python's int() takes a sign, spaces, underscores, a 0x / 0b / 0o
+    # prefix and non ASCII digits, Excel takes only the base's digits
+    assert compare_result(expected, engineering._base2dec(value, base))
+    for base_out in (2, 8, 16):
+        expected_out = expected if isinstance(expected, str) else '0'
+        if value == 'ff':
+            expected_out = {2: '11111111', 8: '377', 16: 'FF'}[base_out]
+        assert expected_out == engineering._base2base(
+            value, base_in=base, base_out=base_out)
+
+
 @pytest.mark.parametrize('value', tuple(ERROR_CODES))
 def test_base2dec_errors(value):
     for base in (2, 8, 16):

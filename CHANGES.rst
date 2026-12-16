@@ -48,6 +48,9 @@ Fixed
   section (TEXT(1.5,"@")); the number is shown as General, as Excel does
 * Fixed TEXT() to show a space for an unused ``?`` digit placeholder, and for the
   thousands separator in front of it, instead of a zero (TEXT(1.5,"0.0?") is "1.5 ")
+* Fixed BIN2DEC(), OCT2DEC(), HEX2DEC() and the base to base conversions to
+  return #NUM! for text with a sign, spaces, underscores or a 0x / 0b / 0o prefix,
+  and 0 for empty text, as Excel does
 * Fixed arithmetic operators to return #NUM! when the result is not a finite number (=1E+308*10, =10^400, =(-1)^0.5)
 * Fixed FIND() to return #VALUE! for start_num out of range, and to truncate fractional start_num
 * Fixed COUNTIF()/COUNTIFS() wildcard criteria to only match text cells instead
