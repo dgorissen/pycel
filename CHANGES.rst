@@ -46,6 +46,8 @@ Fixed
 * Fixed TEXT() to round .5 ties away from zero, as Excel does (TEXT(2.5,"0") is "3")
 * Fixed TEXT() raising IndexError for a number when the format only has a text
   section (TEXT(1.5,"@")); the number is shown as General, as Excel does
+* Fixed TEXT() to show a space for an unused ``?`` digit placeholder, and for the
+  thousands separator in front of it, instead of a zero (TEXT(1.5,"0.0?") is "1.5 ")
 * Fixed arithmetic operators to return #NUM! when the result is not a finite number (=1E+308*10, =10^400, =(-1)^0.5)
 * Fixed FIND() to return #VALUE! for start_num out of range, and to truncate fractional start_num
 * Fixed COUNTIF()/COUNTIFS() wildcard criteria to only match text cells instead
