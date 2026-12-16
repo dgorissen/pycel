@@ -15,6 +15,7 @@ import pycel.lib.date_time
 from pycel.excelcompiler import ExcelCompiler
 from pycel.excelutil import (
     DIV0,
+    NA_ERROR,
     NUM_ERROR,
     VALUE_ERROR,
 )
@@ -25,11 +26,15 @@ from pycel.lib.date_time import (
     DATE_ZERO,
     DateTimeFormatter,
     datevalue,
+    days,
+    days360,
     edate,
     eomonth,
     is_leap_year,
+    isoweeknum,
     max_days_in_month,
     MICROSECOND,
+    networkdays,
     normalize_year,
     now,
     SECOND,
@@ -38,6 +43,8 @@ from pycel.lib.date_time import (
     timevalue,
     today,
     weekday,
+    workday,
+    weeknum,
     yearfrac,
 )
 from pycel.lib.function_helpers import load_to_test_module
@@ -100,6 +107,12 @@ def test_time_from_serialnumber_microsecond(result, value):
         ((23, 59, 59), 0 - MICROSECOND * 5e5),
         ((23, 59, 59), 1 - MICROSECOND * 5e5),
         ((2, 24, 0), 1.1),
+        ((0, 0, 0), 1 - MICROSECOND * 2.5e5),
+        ((0, 0, 0), 1234 - MICROSECOND * 2.5e5),
+        ((0, 1, 0), (59.75 / 86400)),
+        ((1, 0, 0), (3599.75 / 86400)),
+        ((12, 30, 0), 0.5 + (1799.6 / 86400)),
+        ((0, 0, 59), (59.4 / 86400)),
     )
 )
 def test_time_from_serialnumber(result, value):
@@ -418,6 +431,23 @@ class TestYearfrac:
 
     @pytest.mark.parametrize(
         'start, end, expected', (
+            # one year exactly, spanning 29 Feb (#224)
+            (date(2024, 1, 1), date(2025, 1, 1), 1),
+            (date(2023, 3, 1), date(2024, 3, 1), 1),
+            (date(2019, 6, 3), date(2020, 6, 3), 1),
+            # one year exactly, not spanning 29 Feb
+            (date(2023, 1, 1), date(2024, 1, 1), 1),
+            (date(2024, 2, 29), date(2025, 2, 28), 365 / 366),
+            # a day past one year uses the average year length
+            (date(2024, 1, 1), date(2025, 1, 2), 367 / 365.5),
+            (date(2024, 2, 29), date(2025, 3, 1), 366 / 365.5),
+        )
+    )
+    def test_yearfrac_basis_1_one_year(self, start, end, expected):
+        assert expected == pytest.approx(yearfrac(start, end, 1))
+
+    @pytest.mark.parametrize(
+        'start, end, expected', (
             (date(2007, 2, 28), date(2007, 3, 31), 0.086111111),
             (date(2007, 2, 28), date(2007, 8, 31), 0.502777778),
             (date(2008, 2, 29), date(2008, 3, 31), 0.086111111),
@@ -576,6 +606,222 @@ def test_date_time_formatter_init(serial_number, format, expected):
 )
 def test_weekday(serial_number, return_type, expected):
     assert weekday(serial_number, return_type) == expected
+
+
+@pytest.mark.parametrize(
+    'end_date, start_date, expected', (
+        (45000, 44000, 1000),
+        (44000, 45000, -1000),
+        (45000.9, 44000.1, 1000),
+        (34075, 34237, -162),
+        ('2021-03-15', '2021-02-01', 42),
+        ('3/15/2021', 44228, 42),
+        ('44270', 44228, 42),
+        (None, 1, -1),
+        (-1, 1, NUM_ERROR),
+        (1, -1, NUM_ERROR),
+        ('x', 1, VALUE_ERROR),
+        (1, 'x', VALUE_ERROR),
+        (DIV0, 1, DIV0),
+        (1, DIV0, DIV0),
+    )
+)
+def test_days(end_date, start_date, expected):
+    assert days(end_date, start_date) == expected
+
+
+def _serial(year, month, day):
+    return date(year, month, day)
+
+
+@pytest.mark.parametrize(
+    'start_date, end_date, us_result, eu_result', (
+        ((2011, 1, 30), (2011, 2, 1), 1, 1),
+        ((2011, 1, 1), (2011, 12, 31), 360, 359),
+        ((2011, 1, 1), (2011, 2, 1), 30, 30),
+        ((2011, 2, 28), (2011, 3, 31), 30, 32),
+        ((2012, 2, 29), (2012, 3, 31), 30, 31),
+        ((2012, 2, 28), (2012, 3, 31), 33, 32),
+        ((2011, 3, 31), (2011, 2, 28), -32, -32),
+        ((2011, 1, 31), (2011, 3, 31), 60, 60),
+        ((2011, 1, 15), (2011, 1, 31), 16, 15),
+        ((2011, 2, 28), (2011, 2, 28), -2, 0),
+        ((2024, 12, 31), (2024, 1, 31), -330, -330),
+        ((2023, 2, 28), (2024, 2, 29), 359, 361),
+        ((1993, 4, 16), (1993, 9, 25), 159, 159),
+        ((1900, 2, 29), (1900, 3, 31), 30, 31),
+    )
+)
+def test_days360(start_date, end_date, us_result, eu_result):
+    start_date = _serial(*start_date)
+    end_date = _serial(*end_date)
+    assert days360(start_date, end_date) == us_result
+    assert days360(start_date, end_date, False) == us_result
+    assert days360(start_date, end_date, True) == eu_result
+
+
+@pytest.mark.parametrize(
+    'start_date, end_date, method, expected', (
+        ('2011-01-30', '2011-02-01', False, 1),
+        (40573.7, 40575.2, 0, 1),
+        (40573, 40575, 1, 1),
+        (-1, 40575, False, NUM_ERROR),
+        ('x', 40575, False, VALUE_ERROR),
+        (40573, 'x', False, VALUE_ERROR),
+        (40573, 40575, 'x', VALUE_ERROR),
+        (NUM_ERROR, 40575, False, NUM_ERROR),
+    )
+)
+def test_days360_arguments(start_date, end_date, method, expected):
+    assert days360(start_date, end_date, method) == expected
+    'start_date, end_date, holidays, expected', (
+        # 2024-01-01 is a Monday
+        (45292, 45322, None, 23),
+        (45322, 45292, None, -23),
+        (45360, 45360, None, 0),
+        (45359, 45359, None, 1),
+        (45359, 45362, None, 2),
+        (45292, 45657, ((45292, ), (45651, ), (45477, )), 259),
+        (45292, 45322, ((45297, ), (45306, )), 22),
+        (45292, 45322, ((45306, ), (45306, )), 22),
+        (45292, 45322, ((45306, None), ), 22),
+        (45292, 45322, 45306, 22),
+        (45322, 45292, 45306, -22),
+        (45292, 45322, 45400, 23),
+        (36526, 47848, None, 8087),
+        (39083, 39094, None, 10),
+        (39083, 39094, 39083, 9),
+        (39083, 39096, 39088, 10),
+        (45292.9, 45322.1, None, 23),
+        ('45292', '45322', None, 23),
+        (-1, 45322, None, NUM_ERROR),
+        (45292, -1, None, NUM_ERROR),
+        (45292, 45322, -1, NUM_ERROR),
+        ('x', 45322, None, VALUE_ERROR),
+        (45292, 'x', None, VALUE_ERROR),
+        (45292, 45322, 'x', VALUE_ERROR),
+        (45292, 45322, ((45306, ), (DIV0, )), DIV0),
+        (DIV0, 45322, None, DIV0),
+    )
+)
+def test_networkdays(start_date, end_date, holidays, expected):
+    assert networkdays(start_date, end_date, holidays) == expected
+
+
+@pytest.mark.parametrize('start_date', range(45290, 45300))
+@pytest.mark.parametrize('end_date', range(45280, 45320, 3))
+def test_networkdays_counts_weekdays(start_date, end_date):
+    low, high = sorted((start_date, end_date))
+    count = sum(1 for d in range(low, high + 1) if (d - 1) % 7 not in (0, 6))
+    sign = -1 if start_date > end_date else 1
+    assert networkdays(start_date, end_date) == sign * count
+
+
+@pytest.mark.parametrize(
+    'start_date, days, holidays, expected', (
+        # 2006-12-31 is a Sunday
+        (39082, 3, None, 39085),
+        (39082, -5, None, 39076),
+        (39082, 3, 39083, 39086),
+        (39082, -5, 39076, 39073),
+        (39082, 0, None, 39082),
+        (39080, 1, None, 39083),
+        (39080, -1, None, 39079),
+        (39082, 3.9, None, 39085),
+        (39082, -5.9, None, 39076),
+        (39082.7, 3, None, 39085),
+        (39082, 3, ((39083, ), (39084, None)), 39087),
+        (39082, 3, ((39083, ), (39083, )), 39086),
+        (45292, 262, None, 45658),
+        ('39082', '3', None, 39085),
+        (-1, 3, None, NUM_ERROR),
+        (2, -10, None, NUM_ERROR),
+        (DATE_MAX_INT - 1, 1, None, NUM_ERROR),
+        ('x', 3, None, VALUE_ERROR),
+        (39082, 'x', None, VALUE_ERROR),
+        (39082, 3, 'x', VALUE_ERROR),
+        (39082, 3, NA_ERROR, NA_ERROR),
+        (DIV0, 3, None, DIV0),
+    )
+)
+def test_workday(start_date, days, holidays, expected):
+    assert workday(start_date, days, holidays) == expected
+    'serial_number, return_type, expected', (
+        # 2012-03-09 is a Friday
+        (40977, 1, 10),
+        (40977, 2, 11),
+        (40977, 11, 11),
+        (40977, 12, 11),
+        (40977, 13, 11),
+        (40977, 14, 11),
+        (40977, 15, 11),
+        (40977, 16, 10),
+        (40977, 17, 10),
+        (40977, 21, 10),
+        (40977.75, 1, 10),
+        # 2012-01-01 is a Sunday
+        (40909, 1, 1),
+        (40909, 2, 1),
+        (40910, 1, 1),
+        (40910, 2, 2),
+        (40909, 21, 52),
+        (40910, 21, 1),
+        # 2021-01-01 is a Friday, in ISO week 53 of 2020
+        (44197, 1, 1),
+        (44197, 21, 53),
+        (44199, 1, 2),
+        (44199, 2, 1),
+        (44199, 21, 53),
+        (44200, 21, 1),
+        # 2024-12-31 is a Tuesday, in ISO week 1 of 2025
+        (45657, 1, 53),
+        (45657, 2, 53),
+        (45657, 21, 1),
+        (1, 1, 1),
+        (0, 1, 0),
+        ('40977', '2', 11),
+        (40977, 3, NUM_ERROR),
+        (40977, 10, NUM_ERROR),
+        (40977, 18, NUM_ERROR),
+        (-1, 1, NUM_ERROR),
+        ('x', 1, VALUE_ERROR),
+        (40977, 'x', VALUE_ERROR),
+        (DIV0, 1, DIV0),
+    )
+)
+def test_weeknum(serial_number, return_type, expected):
+    assert weeknum(serial_number, return_type) == expected
+
+
+def test_weeknum_default_return_type():
+    assert weeknum(40977) == 10
+
+
+@pytest.mark.parametrize(
+    'serial_number, expected', (
+        (40977, 10),
+        (40909, 52),
+        (40910, 1),
+        (44197, 53),
+        (44200, 1),
+        (45657, 1),
+        (45658.9, 1),
+        (-1, NUM_ERROR),
+        ('x', VALUE_ERROR),
+        (DIV0, DIV0),
+    )
+)
+def test_isoweeknum(serial_number, expected):
+    assert isoweeknum(serial_number) == expected
+
+
+@pytest.mark.parametrize('year', range(1901, 2100))
+def test_isoweeknum_matches_python(year):
+    for day in (1, 2, 3, 4, 5, 6, 7, 360, 361, 362, 363, 364, 365):
+        a_date = dt.date(year, 1, 1) + dt.timedelta(days=day - 1)
+        serial_number = (a_date - DATE_ZERO.date()).days
+        assert isoweeknum(serial_number) == a_date.isocalendar()[1]
+        assert weeknum(serial_number, 21) == a_date.isocalendar()[1]
 
 
 def test_with_spreadsheet(fixture_xls_copy):

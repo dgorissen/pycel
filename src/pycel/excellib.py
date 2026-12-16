@@ -223,11 +223,61 @@ def floor_precise(number, significance=1):
         significance, math.floor(_multiples(number, significance)))
 
 
+def _gcd_lcm_args(args):
+    # GCD and LCM truncate their arguments to integers, and any argument
+    # below zero or at or above 2**53 makes them return #NUM!
+    values = []
+    for arg in args:
+        if list_like(arg):
+            numbers = _numerics(arg)
+            if isinstance(numbers, str):
+                return numbers
+            values.extend(numbers)
+            continue
+        if arg in ERROR_CODES:
+            return arg
+        if isinstance(arg, bool):
+            return VALUE_ERROR
+        number = coerce_to_number(arg, convert_all=True)
+        if isinstance(number, str):
+            return VALUE_ERROR
+        values.append(number)
+    if any(not 0 <= value < 2 ** 53 for value in values):
+        return NUM_ERROR
+    return [int(value) for value in values]
+
+
+def gcd(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   gcd-function-d5107a51-69e3-461f-8e4c-ddfc21b5073a
+    values = _gcd_lcm_args(args)
+    if isinstance(values, str):
+        return values
+    result = 0
+    for value in values:
+        result = math.gcd(result, value)
+    return result
+
+
 @excel_math_func
 def int_(value1):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   INT-function-A6C4AF9E-356D-4369-AB6A-CB1FD9D343EF
     return math.floor(value1)
+
+
+def lcm(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   lcm-function-7152b67a-8bb5-4075-ae5c-06ede5563c94
+    values = _gcd_lcm_args(args)
+    if isinstance(values, str):
+        return values
+    result = 1
+    for value in values:
+        if value == 0:
+            return 0
+        result = result * value // math.gcd(result, value)
+    return result
 
 
 @excel_math_func
@@ -257,6 +307,20 @@ def mod(number, divisor):
     return number % divisor
 
 
+@excel_math_func
+def mround(number, multiple):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   mround-function-c299c3b0-15a5-426d-aa4b-d2d5b3baf427
+    if number == 0 or multiple == 0:
+        return 0
+
+    if (number < 0) != (multiple < 0):
+        return NUM_ERROR
+
+    # a tie rounds away from zero; number and multiple have the same sign
+    return _times(multiple, math.floor(_multiples(number, multiple) + 0.5))
+
+
 @excel_helper(cse_params=None, err_str_params=-1, number_params=0)
 def npv(rate, *args):
     # Excel reference: https://support.microsoft.com/en-us/office/
@@ -266,8 +330,17 @@ def npv(rate, *args):
         return DIV0
 
     rate += 1
-    cashflow = [x for x in flatten(args, coerce=coerce_to_number)
-                if is_number(x) and not isinstance(x, bool)]
+    cashflow = []
+    for arg in args:
+        if isinstance(arg, tuple):
+            # In a range or array only numbers count.  Text, even text
+            # that looks like a number, and logical values are ignored.  (#225)
+            cashflow.extend(x for x in flatten(arg)
+                            if not isinstance(x, (str, bool)) and is_number(x))
+        else:
+            x = coerce_to_number(arg)
+            if is_number(x) and not isinstance(x, bool):
+                cashflow.append(x)
     return sum(x * rate ** -i for i, x in enumerate(cashflow, start=1))
 
 
