@@ -21,6 +21,11 @@ from pycel.lib.function_helpers import (
 
 _SIZE_MASK = {2: 512, 8: 0x20000000, 16: 0x8000000000}
 _BASE_TO_FUNC = {2: bin, 8: oct, 16: hex}
+_BASE_DIGITS = {
+    2: frozenset('01'),
+    8: frozenset('01234567'),
+    16: frozenset('0123456789abcdefABCDEF'),
+}
 
 
 def _base2dec(value, base):
@@ -32,19 +37,18 @@ def _base2dec(value, base):
     if value in ERROR_CODES:
         return value
 
-    if value in (None, EMPTY):
+    if value in (None, EMPTY, ''):
         value = '0'
     elif isinstance(value, (int, float)) and value >= 0:
         if int(value) == value:
             value = str(int(value))
 
-    if isinstance(value, str) and len(value) <= 10:
-        try:
-            value, mask = int(value, base), _SIZE_MASK[base]
-            if value >= 0:
-                return (value & ~mask) - (value & mask)
-        except ValueError:
-            return NUM_ERROR
+    # only the digits of the base; int() would also take a sign, spaces,
+    # underscores, a 0x / 0b / 0o prefix and non ASCII digits
+    digits = _BASE_DIGITS[base]
+    if isinstance(value, str) and len(value) <= 10 and set(value) <= digits:
+        value, mask = int(value, base), _SIZE_MASK[base]
+        return (value & ~mask) - (value & mask)
     return NUM_ERROR
 
 
