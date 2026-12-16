@@ -44,7 +44,8 @@ class TextFormat:
     FORMAT_NUMBER = set('0#?.,%')
     FORMAT_PLACEHOLDER = set('#0?')
     DIGITS = set('0123456789')
-    NUMBER_TOKEN_MATCH = {'#': None, '0': '0', '?': '0'}
+    # an unused '?' shows a space, so that decimal points line up
+    NUMBER_TOKEN_MATCH = {'#': None, '0': '0', '?': ' '}
 
     class TokenType(Enum):
         STRING = 1
@@ -400,38 +401,30 @@ class TextFormat:
         left_side_tokens = tuple(it.takewhile(lambda t: t.token != '.', tokens_iter))
         right_side_tokens = tuple(tokens_iter)
 
-        # leading zeros are grouped too: TEXT(12,"0,000") = "0,012"
-        pad = ''
-        if thousands:
-            placeholders = ''.join(
-                t.token for t in left_side_tokens if t.type == self.TokenType.NUMBER)
-            if '0' in placeholders:
-                zero_digits = len(placeholders) - placeholders.index('0')
-                width = zero_digits + (zero_digits - 1) // 3
-                if tokenized.decimal:
-                    width += decimals + 1
-                pad = f'0{width}'
-
         if tokenized.decimal:
-            left_side, right_side = f'{number_value:#{pad}{thousands}.{decimals}f}'.split('.')
+            left_side, right_side = f'{number_value:#{thousands}.{decimals}f}'.split('.')
             right_side = right_side.rstrip('0')
         else:
-            left_side = f'{int(number_value):{pad}{thousands}}'
+            left_side = f'{int(number_value):{thousands}}'
             right_side = None
-        if not pad:
-            left_side = left_side.lstrip('0')
+        left_side = left_side.lstrip('0')
 
-        left = tuple(self._number_token_converter(left_side_tokens, left_side, left_side=True))
+        # the padding '0' and '?' placeholders are grouped too:
+        # TEXT(12,"0,000") = "0,012" and TEXT(12,"?,??0") = "   12"
+        separator = format(1000, thousands)[1:-3] if thousands else ''
+        left = tuple(self._number_token_converter(
+            left_side_tokens, left_side, left_side=True, separator=separator))
         if tokenized.decimal:
             right_side = "".join(self._number_token_converter(right_side_tokens, right_side))
             return f'{"".join(left[::-1])}.{right_side}'
         else:
             return ''.join(left[::-1])
 
-    def _number_token_converter(self, tokens, number, left_side=False):
+    def _number_token_converter(self, tokens, number, left_side=False, separator=''):
         digits_iter = iter(number[::-1] if left_side else number)
         result = []
         filler = []
+        position = 0
         for token in (tokens[::-1] if left_side else tokens):
             if token.type == self.TokenType.STRING:
                 filler.extend(iter(token.token[::-1] if left_side else token.token))
@@ -439,13 +432,19 @@ class TextFormat:
                 result.extend(filler)
                 filler = []
                 for i in range(len(token.token)):
-                    c = next(digits_iter, self.NUMBER_TOKEN_MATCH[token.token[0]])
+                    c = next(digits_iter, None)
+                    if c is not None and c not in self.DIGITS:
+                        # a thousands separator does not use up a placeholder
+                        result.append(c)
+                        c = next(digits_iter, None)
+                    if c is None:
+                        c = self.NUMBER_TOKEN_MATCH[token.token[0]]
+                        if c is not None and separator and position and position % 3 == 0:
+                            # a padding '?' turns its separator into a space
+                            result.append(separator if c == '0' else ' ')
                     if c is not None:
                         result.append(c)
-                        if c not in self.DIGITS:
-                            c = next(digits_iter, self.NUMBER_TOKEN_MATCH[token.token[0]])
-                            if c is not None:  # pragma: no cover
-                                result.append(c)
+                    position += 1
         result.extend(digits_iter)
         result.extend(filler)
         return result
