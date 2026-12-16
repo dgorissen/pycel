@@ -280,8 +280,17 @@ def npv(rate, *args):
         return DIV0
 
     rate += 1
-    cashflow = [x for x in flatten(args, coerce=coerce_to_number)
-                if is_number(x) and not isinstance(x, bool)]
+    cashflow = []
+    for arg in args:
+        if isinstance(arg, tuple):
+            # In a range or array only numbers count.  Text, even text
+            # that looks like a number, and logical values are ignored.  (#225)
+            cashflow.extend(x for x in flatten(arg)
+                            if not isinstance(x, (str, bool)) and is_number(x))
+        else:
+            x = coerce_to_number(arg)
+            if is_number(x) and not isinstance(x, bool):
+                cashflow.append(x)
     return sum(x * rate ** -i for i, x in enumerate(cashflow, start=1))
 
 
