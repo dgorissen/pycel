@@ -72,14 +72,16 @@ def _dec2base(value, places=None, base=16):
         return NUM_ERROR
 
     if value < 0:
-        value += mask << 1
+        # negative numbers are always 10 characters of two's complement,
+        # and Excel ignores places for them
+        return _BASE_TO_FUNC[base](value + (mask << 1))[2:].upper()
 
     value = _BASE_TO_FUNC[base](value)[2:].upper()
     if places is None:
         places = 0
     else:
         places = int(places)
-        if places < len(value):
+        if not len(value) <= places <= 10:
             return NUM_ERROR
     return value.zfill(int(places))
 
