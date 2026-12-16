@@ -29,6 +29,7 @@ from pycel.lib.date_time import (
     edate,
     eomonth,
     is_leap_year,
+    isoweeknum,
     max_days_in_month,
     MICROSECOND,
     networkdays,
@@ -41,6 +42,7 @@ from pycel.lib.date_time import (
     today,
     weekday,
     workday,
+    weeknum,
     yearfrac,
 )
 from pycel.lib.function_helpers import load_to_test_module
@@ -103,6 +105,12 @@ def test_time_from_serialnumber_microsecond(result, value):
         ((23, 59, 59), 0 - MICROSECOND * 5e5),
         ((23, 59, 59), 1 - MICROSECOND * 5e5),
         ((2, 24, 0), 1.1),
+        ((0, 0, 0), 1 - MICROSECOND * 2.5e5),
+        ((0, 0, 0), 1234 - MICROSECOND * 2.5e5),
+        ((0, 1, 0), (59.75 / 86400)),
+        ((1, 0, 0), (3599.75 / 86400)),
+        ((12, 30, 0), 0.5 + (1799.6 / 86400)),
+        ((0, 0, 59), (59.4 / 86400)),
     )
 )
 def test_time_from_serialnumber(result, value):
@@ -421,6 +429,23 @@ class TestYearfrac:
 
     @pytest.mark.parametrize(
         'start, end, expected', (
+            # one year exactly, spanning 29 Feb (#224)
+            (date(2024, 1, 1), date(2025, 1, 1), 1),
+            (date(2023, 3, 1), date(2024, 3, 1), 1),
+            (date(2019, 6, 3), date(2020, 6, 3), 1),
+            # one year exactly, not spanning 29 Feb
+            (date(2023, 1, 1), date(2024, 1, 1), 1),
+            (date(2024, 2, 29), date(2025, 2, 28), 365 / 366),
+            # a day past one year uses the average year length
+            (date(2024, 1, 1), date(2025, 1, 2), 367 / 365.5),
+            (date(2024, 2, 29), date(2025, 3, 1), 366 / 365.5),
+        )
+    )
+    def test_yearfrac_basis_1_one_year(self, start, end, expected):
+        assert expected == pytest.approx(yearfrac(start, end, 1))
+
+    @pytest.mark.parametrize(
+        'start, end, expected', (
             (date(2007, 2, 28), date(2007, 3, 31), 0.086111111),
             (date(2007, 2, 28), date(2007, 8, 31), 0.502777778),
             (date(2008, 2, 29), date(2008, 3, 31), 0.086111111),
@@ -654,6 +679,82 @@ def test_networkdays_counts_weekdays(start_date, end_date):
 )
 def test_workday(start_date, days, holidays, expected):
     assert workday(start_date, days, holidays) == expected
+    'serial_number, return_type, expected', (
+        # 2012-03-09 is a Friday
+        (40977, 1, 10),
+        (40977, 2, 11),
+        (40977, 11, 11),
+        (40977, 12, 11),
+        (40977, 13, 11),
+        (40977, 14, 11),
+        (40977, 15, 11),
+        (40977, 16, 10),
+        (40977, 17, 10),
+        (40977, 21, 10),
+        (40977.75, 1, 10),
+        # 2012-01-01 is a Sunday
+        (40909, 1, 1),
+        (40909, 2, 1),
+        (40910, 1, 1),
+        (40910, 2, 2),
+        (40909, 21, 52),
+        (40910, 21, 1),
+        # 2021-01-01 is a Friday, in ISO week 53 of 2020
+        (44197, 1, 1),
+        (44197, 21, 53),
+        (44199, 1, 2),
+        (44199, 2, 1),
+        (44199, 21, 53),
+        (44200, 21, 1),
+        # 2024-12-31 is a Tuesday, in ISO week 1 of 2025
+        (45657, 1, 53),
+        (45657, 2, 53),
+        (45657, 21, 1),
+        (1, 1, 1),
+        (0, 1, 0),
+        ('40977', '2', 11),
+        (40977, 3, NUM_ERROR),
+        (40977, 10, NUM_ERROR),
+        (40977, 18, NUM_ERROR),
+        (-1, 1, NUM_ERROR),
+        ('x', 1, VALUE_ERROR),
+        (40977, 'x', VALUE_ERROR),
+        (DIV0, 1, DIV0),
+    )
+)
+def test_weeknum(serial_number, return_type, expected):
+    assert weeknum(serial_number, return_type) == expected
+
+
+def test_weeknum_default_return_type():
+    assert weeknum(40977) == 10
+
+
+@pytest.mark.parametrize(
+    'serial_number, expected', (
+        (40977, 10),
+        (40909, 52),
+        (40910, 1),
+        (44197, 53),
+        (44200, 1),
+        (45657, 1),
+        (45658.9, 1),
+        (-1, NUM_ERROR),
+        ('x', VALUE_ERROR),
+        (DIV0, DIV0),
+    )
+)
+def test_isoweeknum(serial_number, expected):
+    assert isoweeknum(serial_number) == expected
+
+
+@pytest.mark.parametrize('year', range(1901, 2100))
+def test_isoweeknum_matches_python(year):
+    for day in (1, 2, 3, 4, 5, 6, 7, 360, 361, 362, 363, 364, 365):
+        a_date = dt.date(year, 1, 1) + dt.timedelta(days=day - 1)
+        serial_number = (a_date - DATE_ZERO.date()).days
+        assert isoweeknum(serial_number) == a_date.isocalendar()[1]
+        assert weeknum(serial_number, 21) == a_date.isocalendar()[1]
 
 
 def test_with_spreadsheet(fixture_xls_copy):

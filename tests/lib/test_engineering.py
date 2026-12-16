@@ -117,6 +117,15 @@ def test_dec2base(value, base, expected):
         (None, 2, 3, '000'),
         (None, 8, 0, '#NUM!'),
         (None, 16, 1, '0'),
+        (9, 2, 10, '0000001001'),
+        (9, 2, 11, '#NUM!'),
+        (9, 8, 11, '#NUM!'),
+        (9, 16, 11, '#NUM!'),
+        (-100, 2, 3, '1110011100'),
+        (-100, 8, 1, '7777777634'),
+        (-54, 16, 2, 'FFFFFFFFCA'),
+        (-1, 2, 0, '1111111111'),
+        (-1, 16, 11, 'FFFFFFFFFF'),
     )
 )
 def test_dec2base_places(value, base, places, expected):
