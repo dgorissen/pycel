@@ -13,7 +13,14 @@ Python equivalents of Engineering library functions
 import functools
 import math
 
-from pycel.excelutil import EMPTY, ERROR_CODES, flatten, NUM_ERROR, VALUE_ERROR
+from pycel.excelutil import (
+    coerce_to_number,
+    EMPTY,
+    ERROR_CODES,
+    flatten,
+    NUM_ERROR,
+    VALUE_ERROR,
+)
 from pycel.lib.function_helpers import (
     excel_math_func,
 )
@@ -52,7 +59,41 @@ def _base2dec(value, base):
     return NUM_ERROR
 
 
+def _whole_number(value):
+    """value as Excel reads a numeric argument, truncated toward zero
+
+    Numeric text such as "1.5", "1e1", "1,000", "$10", "10%" or "(5)"
+    is a number, as in other numeric arguments.  TRUE, FALSE and text
+    that is not a number are None (#VALUE!).
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        value = coerce_to_number(value, convert_all=True)
+        if isinstance(value, str):
+            return None
+    if not abs(value) < 1e308:
+        # too large for Excel, as "1e308" or "1e400"
+        return None
+    return int(value)
+
+
 def _dec2base(value, places=None, base=16):
+    # Excel checks places before number: =DEC2HEX("x",0) is #NUM!
+    # and =DEC2HEX(NA(),"x") is #VALUE!
+    if places is not None:
+        places = list(flatten(places))
+        if len(places) != 1:
+            return VALUE_ERROR
+        places = places[0]
+        if places in ERROR_CODES:
+            return places
+        places = _whole_number(0 if places is EMPTY else places)
+        if places is None:
+            return VALUE_ERROR
+        if not 1 <= places <= 10:
+            return NUM_ERROR
+
     value = list(flatten(value))
     if len(value) != 1 or isinstance(value[0], bool):
         return VALUE_ERROR
@@ -66,9 +107,8 @@ def _dec2base(value, places=None, base=16):
             return NUM_ERROR
         value = 0
 
-    try:
-        value = int(value)
-    except ValueError:
+    value = _whole_number(value)
+    if value is None:
         return VALUE_ERROR
 
     mask = _SIZE_MASK[base]
@@ -77,17 +117,15 @@ def _dec2base(value, places=None, base=16):
 
     if value < 0:
         # negative numbers are always 10 characters of two's complement,
-        # and Excel ignores places for them
+        # and Excel uses places only to check it is from 1 to 10
         return _BASE_TO_FUNC[base](value + (mask << 1))[2:].upper()
 
     value = _BASE_TO_FUNC[base](value)[2:].upper()
     if places is None:
-        places = 0
-    else:
-        places = int(places)
-        if not len(value) <= places <= 10:
-            return NUM_ERROR
-    return value.zfill(int(places))
+        return value
+    if places < len(value):
+        return NUM_ERROR
+    return value.zfill(places)
 
 
 def _base2base(value, places=None, base_in=16, base_out=16):

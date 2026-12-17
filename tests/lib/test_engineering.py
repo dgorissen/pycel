@@ -10,7 +10,15 @@
 import pytest
 
 import pycel.lib.engineering
-from pycel.excelutil import coerce_to_number, DIV0, ERROR_CODES, NUM_ERROR, VALUE_ERROR
+from pycel.excelutil import (
+    coerce_to_number,
+    DIV0,
+    EMPTY,
+    ERROR_CODES,
+    NA_ERROR,
+    NUM_ERROR,
+    VALUE_ERROR,
+)
 from pycel.lib import engineering
 from pycel.lib.engineering import (
     bitand,
@@ -156,13 +164,108 @@ def test_dec2base(value, base, expected):
         (-100, 2, 3, '1110011100'),
         (-100, 8, 1, '7777777634'),
         (-54, 16, 2, 'FFFFFFFFCA'),
-        (-1, 2, 0, '1111111111'),
-        (-1, 16, 11, 'FFFFFFFFFF'),
+        (-1, 2, 10, '1111111111'),
+        (-1, 2, 0, '#NUM!'),
+        (-1, 16, 11, '#NUM!'),
     )
 )
 def test_dec2base_places(value, base, places, expected):
     assert compare_result(expected,
                           engineering._dec2base(value, base=base, places=places))
+
+
+@pytest.mark.parametrize(
+    'value, expected', (
+        ('1.5', '1'),
+        ('1e1', 'A'),
+        ('1,000', '3E8'),
+        ('$10', 'A'),
+        ('10%', '0'),
+        ('-1.5', 'FFFFFFFFFF'),
+        ('(5)', 'FFFFFFFFFB'),
+        ('  -$5  ', 'FFFFFFFFFB'),
+        (' 10', 'A'),
+        ('+10', 'A'),
+        ('-0.5', '0'),
+        ('549755813887.9', '7FFFFFFFFF'),
+        ('-549755813888.5', '8000000000'),
+        ('549755813888', NUM_ERROR),
+        ('1_0', VALUE_ERROR),
+        ('0x10', VALUE_ERROR),
+        ('TRUE', VALUE_ERROR),
+        ('5-', VALUE_ERROR),
+        ('1 000', VALUE_ERROR),
+        ('nan', VALUE_ERROR),
+        ('inf', VALUE_ERROR),
+        ('1e308', VALUE_ERROR),
+        ('1e400', VALUE_ERROR),
+        (' ', VALUE_ERROR),
+        ('', VALUE_ERROR),
+    )
+)
+def test_dec2base_number_text(value, expected):
+    # numeric text is read as in other numeric arguments, then truncated
+    assert engineering.dec2hex(value) == expected
+
+
+@pytest.mark.parametrize(
+    'value, places, expected', (
+        (10, '4', '000A'),
+        (10, ' 4 ', '000A'),
+        (10, '4.9', '000A'),
+        (10, 4.9, '000A'),
+        (10, '1e1', '000000000A'),
+        (10, '$4', '000A'),
+        (10, 1.5, 'A'),
+        (255, 1.9, NUM_ERROR),
+        (10, '(4)', NUM_ERROR),
+        (10, '40%', NUM_ERROR),
+        (10, 0.5, NUM_ERROR),
+        (10, EMPTY, NUM_ERROR),
+        (10, 'x', VALUE_ERROR),
+        (10, '', VALUE_ERROR),
+        (10, '1_0', VALUE_ERROR),
+        (10, 'TRUE', VALUE_ERROR),
+        (10, True, VALUE_ERROR),
+        (10, False, VALUE_ERROR),
+        (10, NA_ERROR, NA_ERROR),
+        (-10, '1', 'FFFFFFFFF6'),
+        (-10, 'x', VALUE_ERROR),
+        (-10, True, VALUE_ERROR),
+        (-10, 0, NUM_ERROR),
+        (-10, -1, NUM_ERROR),
+        (-10, 11, NUM_ERROR),
+        (-10, NA_ERROR, NA_ERROR),
+        # places is checked before number
+        ('x', 0, NUM_ERROR),
+        (1E15, 'x', VALUE_ERROR),
+        (NA_ERROR, 'x', VALUE_ERROR),
+        ('x', NA_ERROR, NA_ERROR),
+    )
+)
+def test_dec2base_places_arg(value, places, expected):
+    assert engineering.dec2hex(value, places) == expected
+
+
+@pytest.mark.parametrize(
+    'func, value, places, expected', (
+        ('hex2bin', '1', '2', '01'),
+        ('hex2bin', '1', 'x', VALUE_ERROR),
+        ('hex2bin', 'FFFFFFFFFF', True, VALUE_ERROR),
+        ('hex2bin', 'FFFFFFFFFF', 'x', VALUE_ERROR),
+        ('hex2bin', 'FFFFFFFFFF', 0, NUM_ERROR),
+        ('hex2bin', 'FFFFFFFFFF', 11, NUM_ERROR),
+        ('hex2bin', 'G', True, VALUE_ERROR),
+        ('bin2hex', '1', '3', '001'),
+        ('oct2hex', '1', '3.7', '001'),
+        ('oct2bin', '7', '$3', '111'),
+        ('hex2oct', 'A', NA_ERROR, NA_ERROR),
+        ('bin2oct', '12', 'x', VALUE_ERROR),
+        ('bin2oct', '12', 0, NUM_ERROR),
+    )
+)
+def test_base2base_places_arg(func, value, places, expected):
+    assert getattr(engineering, func)(value, places) == expected
 
 
 @pytest.mark.parametrize('value', tuple(ERROR_CODES))

@@ -51,6 +51,10 @@ Fixed
 * Fixed BIN2DEC(), OCT2DEC(), HEX2DEC() and the base to base conversions to
   return #NUM! for text with a sign, spaces, underscores or a 0x / 0b / 0o prefix,
   and 0 for empty text, as Excel does
+* Fixed DEC2BIN(), DEC2OCT() and DEC2HEX() to read numeric text such as "1.5",
+  "1,000", "$10" or "(5)" as a number, and the base conversions to return #VALUE!
+  for a places that is TRUE, FALSE or not a number, and #NUM! for a places below 1
+  or above 10 also when the number is negative
 * Fixed arithmetic operators to return #NUM! when the result is not a finite number (=1E+308*10, =10^400, =(-1)^0.5)
 * Fixed FIND() to return #VALUE! for start_num out of range, and to truncate fractional start_num
 * Fixed COUNTIF()/COUNTIFS() wildcard criteria to only match text cells instead
