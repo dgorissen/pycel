@@ -402,7 +402,13 @@ class TextFormat:
         right_side_tokens = tuple(tokens_iter)
 
         if tokenized.decimal:
-            left_side, right_side = f'{number_value:#{thousands}.{decimals}f}'.split('.')
+            # Decimal does not accept the '#' flag. That flag only matters
+            # when there are no decimal digits, where it keeps the point
+            # (".0f" renders "1", while "#.0f" renders "1.").
+            rendered = f'{number_value:{thousands}.{decimals}f}'
+            if '.' not in rendered:
+                rendered += '.'
+            left_side, right_side = rendered.split('.')
             right_side = right_side.rstrip('0')
         else:
             left_side = f'{int(number_value):{thousands}}'
