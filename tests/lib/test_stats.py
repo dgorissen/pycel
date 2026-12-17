@@ -393,6 +393,9 @@ def test_norm_inv(probability, mean, standard_dev, expected):
 def test_norm_s_inv_errors(probability, expected):
     assert norm_s_inv(probability) == expected
     assert normsinv(probability) == expected
+
+
+@pytest.mark.parametrize(
     'z, expected', (
         (-37.5, 4.605353009581955e-308),
         (-30, 4.906713927148187e-198),

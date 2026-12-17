@@ -674,6 +674,9 @@ def test_days360(start_date, end_date, us_result, eu_result):
 )
 def test_days360_arguments(start_date, end_date, method, expected):
     assert days360(start_date, end_date, method) == expected
+
+
+@pytest.mark.parametrize(
     'start_date, end_date, holidays, expected', (
         # 2024-01-01 is a Monday
         (45292, 45322, None, 23),
@@ -746,6 +749,9 @@ def test_networkdays_counts_weekdays(start_date, end_date):
 )
 def test_workday(start_date, days, holidays, expected):
     assert workday(start_date, days, holidays) == expected
+
+
+@pytest.mark.parametrize(
     'serial_number, return_type, expected', (
         # 2012-03-09 is a Friday
         (40977, 1, 10),
