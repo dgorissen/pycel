@@ -13,7 +13,8 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
-import restructuredtext_lint
+from docutils.core import publish_doctree
+from docutils.nodes import system_message
 from packaging.version import Version
 
 import pycel
@@ -92,11 +93,14 @@ def test_binder_requirements(setup_py):
 
 
 def test_changes_rst(changes_rst, setup_py):
-    def check_errors(to_check):
-        return [err for err in to_check if err.level > 1]
+    def check_errors(document):
+        return [
+            message for message in document.findall(system_message)
+            if message['level'] > 1
+        ]
 
-    errors = restructuredtext_lint.lint('\n'.join(changes_rst))
-    assert not check_errors(errors)
-
-    errors = restructuredtext_lint.lint(setup_py.long_description)
-    assert not check_errors(errors)
+    settings = {'halt_level': 5, 'report_level': 5}
+    assert not check_errors(publish_doctree(
+        '\n'.join(changes_rst), settings_overrides=settings))
+    assert not check_errors(publish_doctree(
+        setup_py.long_description, settings_overrides=settings))

@@ -43,8 +43,8 @@ from pycel.lib.date_time import (
     timevalue,
     today,
     weekday,
-    workday,
     weeknum,
+    workday,
     yearfrac,
 )
 from pycel.lib.function_helpers import load_to_test_module
