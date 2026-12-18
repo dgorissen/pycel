@@ -47,6 +47,8 @@ Fixed
   section (TEXT(1.5,"@")); the number is shown as General, as Excel does
 * Fixed TEXT() to show a space for an unused ``?`` digit placeholder, and for the
   thousands separator in front of it, instead of a zero (TEXT(1.5,"0.0?") is "1.5 ")
+* Fixed TEXT() to show ``_`` and the character after it as one space, instead of
+  both characters (TEXT(1234,"#,##0_);(#,##0)") is "1,234 ")
 * Fixed BIN2DEC(), OCT2DEC(), HEX2DEC() and the base to base conversions to
   return #NUM! for text with a sign, spaces, underscores or a 0x / 0b / 0o prefix,
   and 0 for empty text, as Excel does

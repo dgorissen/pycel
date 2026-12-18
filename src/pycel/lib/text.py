@@ -226,6 +226,13 @@ class TextFormat:
                 # we don't support filling, so drop the character following '*'
                 next(stream)
 
+            elif element.code == '_':
+                if element.next_code in (None, '"'):
+                    raise ValueError
+                # '_' leaves room for the width of the next character: one space
+                next(stream)
+                tokens.append(self.Token(' ', self.TokenType.STRING, element.position))
+
             else:
                 tokens.append(self.Token(element.char, self.TokenType.STRING, element.position))
 
