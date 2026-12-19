@@ -94,6 +94,7 @@ class TextFormat:
         """Break up the tokens by type and section"""
 
         tokens = []
+        sections = 1
         last_date = None
         have_decimal = False
         have_thousands = False
@@ -120,6 +121,9 @@ class TextFormat:
                     next(stream).char, self.TokenType.STRING, element.position))
 
             elif element.char == ';':
+                sections += 1
+                if sections > 4:
+                    raise ValueError
                 yield self._finalize_tokenize(
                     tokens, have_decimal, have_thousands, percents, scale + pending_scale)
                 tokens = []
@@ -236,7 +240,8 @@ class TextFormat:
             else:
                 tokens.append(self.Token(element.char, self.TokenType.STRING, element.position))
 
-        if tokens:
+        # a section left empty after its ';' is still a section: it shows nothing
+        if tokens or sections > 1:
             yield self._finalize_tokenize(
                 tokens, have_decimal, have_thousands, percents, scale + pending_scale)
 
