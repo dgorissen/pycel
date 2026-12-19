@@ -626,6 +626,27 @@ def test_substitute(text, old_text, new_text, instance_num, expected):
         (0, '0;-0;;@', ''),
         ('a', '0;-0;;@', 'a'),
 
+        # colors are left out
+        (-1234.5, '#,##0.00;[Red]-#,##0.00', '-1,234.50'),
+        (1234.5, '[Blue]#,##0.00;[Red]-#,##0.00', '1,234.50'),
+        (-5, '0;[RED](0)', '(5)'),
+        (5, '[Magenta]0', '5'),
+        (5, '[Color10]0', '5'),
+        (5, '[color56]0', '5'),
+        (0, '0;-0;[Green]"zero"', 'zero'),
+        ('a', '0;-0;0;[Cyan]@', 'a'),
+        (1.5, '[Red][h]:mm', '36:00'),
+        (5, '[Red] 0', ' 5'),
+        (5, '[Red ]0', '5'),
+        (5, '[Color01]0', '5'),
+        (5, '[Color 1]0', '5'),
+        (5, '0[Red]', '5'),
+        (-5, '[Red]0;[Red]0', '5'),
+        (5, '[Red]0[Blue]', VALUE_ERROR),
+        (5, '[Color0]0', VALUE_ERROR),
+        (5, '[Color57]0', VALUE_ERROR),
+        (5, '[Pink]0', VALUE_ERROR),
+
         # format parse errors
         (0, '\\', VALUE_ERROR),
         (5, '0;;;;', VALUE_ERROR),
