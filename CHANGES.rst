@@ -49,6 +49,9 @@ Fixed
   thousands separator in front of it, instead of a zero (TEXT(1.5,"0.0?") is "1.5 ")
 * Fixed TEXT() to show ``_`` and the character after it as one space, instead of
   both characters (TEXT(1234,"#,##0_);(#,##0)") is "1,234 ")
+* Fixed TEXT() to show nothing for a format section left empty, such as the
+  negative section of "0;" or the zero section of "0;-0;" (TEXT(-5,"0;") is ""),
+  and to return #VALUE! for a format with more than four sections
 * Fixed BIN2DEC(), OCT2DEC(), HEX2DEC() and the base to base conversions to
   return #NUM! for text with a sign, spaces, underscores or a 0x / 0b / 0o prefix,
   and 0 for empty text, as Excel does

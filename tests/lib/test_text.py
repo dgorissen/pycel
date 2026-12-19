@@ -612,8 +612,24 @@ def test_substitute(text, old_text, new_text, instance_num, expected):
         (1234.5, '??,???,??0', '     1,235'),
         (-1.5, '"$"?,??0.00', '-$    1.50'),
 
+        # a section left empty after its ';' shows nothing
+        (-5, '0;', ''),
+        (-0.4, '0.0;', ''),
+        (-5, '"x";', ''),
+        (-5, ';', ''),
+        (5, '0;;', '5'),
+        (-5, '0;;', ''),
+        (0, '0;;', ''),
+        (0, '0;-0;', ''),
+        (0, '0.00;;', ''),
+        ('a', '0;;;', ''),
+        (0, '0;-0;;@', ''),
+        ('a', '0;-0;;@', 'a'),
+
         # format parse errors
         (0, '\\', VALUE_ERROR),
+        (5, '0;;;;', VALUE_ERROR),
+        (5, '@;', VALUE_ERROR),
         (0, 'a\\a', 'aa'),
         (0, '[', VALUE_ERROR),
         (0, '[h', VALUE_ERROR),
