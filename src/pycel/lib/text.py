@@ -46,6 +46,10 @@ class TextFormat:
     DIGITS = set('0123456789')
     # an unused '?' shows a space, so that decimal points line up
     NUMBER_TOKEN_MATCH = {'#': None, '0': '0', '?': ' '}
+    # a color like [Red] or [Color10] only changes how a cell looks
+    RE_COLOR = re.compile(
+        r'\[(black|blue|cyan|green|magenta|red|white|yellow|'
+        r'color\s*0*(?:[1-9]|[1-4][0-9]|5[0-6]))\s*\]', re.IGNORECASE)
 
     class TokenType(Enum):
         STRING = 1
@@ -103,6 +107,7 @@ class TextFormat:
         scale = 0
         pending_scale = 0
         last_scale_comma = None
+        have_color = False
 
         # amend cls.Token stream to ease code production
         stream = iter(self.Element(i, *e) for i, e in enumerate(
@@ -133,6 +138,7 @@ class TextFormat:
                 scale = 0
                 pending_scale = 0
                 last_scale_comma = None
+                have_color = False
 
             elif element.char == '@':
                 tokens.append(self.Token(element.char, self.TokenType.REPLACE, element.position))
@@ -186,6 +192,15 @@ class TextFormat:
                     pending_scale = 0
                     tokens.append(self.Token(self._get_matching_codes(element, stream),
                                              self.TokenType.NUMBER, element.position))
+
+            elif element.code == '[' and self.RE_COLOR.match(format, element.position):
+                # TEXT() leaves the color out, but a section has at most one
+                if have_color:
+                    raise ValueError
+                have_color = True
+                color = self.RE_COLOR.match(format, element.position)
+                for _ in range(color.end() - element.position - 1):
+                    next(stream)
 
             elif element.code == '[' and element.next_code in set('hms'):
                 element = next(stream)
