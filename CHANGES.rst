@@ -54,6 +54,8 @@ Fixed
   and to return #VALUE! for a format with more than four sections
 * Fixed TEXT() to leave out a color such as ``[Red]`` or ``[Color10]`` instead of
   returning #VALUE! (TEXT(-1234.5,"#,##0.00;[Red]-#,##0.00") is "-1,234.50")
+* Fixed TEXT() to show numbers in scientific notation such as ``0.00E+00`` or
+  ``##0.0E+0`` instead of returning #VALUE! (TEXT(12345.678,"0.00E+00") is "1.23E+04")
 * Fixed BIN2DEC(), OCT2DEC(), HEX2DEC() and the base to base conversions to
   return #NUM! for text with a sign, spaces, underscores or a 0x / 0b / 0o prefix,
   and 0 for empty text, as Excel does

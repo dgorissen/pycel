@@ -38,7 +38,8 @@ class TextFormat:
     Element = collections.namedtuple('Element', 'position code next_code char')
     Token = collections.namedtuple('Token', 'token type position')
     Tokenized = collections.namedtuple(
-        'Tokenized', 'tokens types decimal thousands percents scale')
+        'Tokenized', 'tokens types decimal thousands percents scale exponent',
+        defaults=(None,))
 
     FORMAT_MISC = set("$+(:^\'{<=-/)!&~}> ")
     FORMAT_NUMBER = set('0#?.,%')
@@ -57,6 +58,7 @@ class TextFormat:
         DATETIME = 3
         AM_PM = 4
         REPLACE = 5
+        EXPONENT = 6
 
     FORMAT_TYPES = {TokenType.DATETIME, TokenType.NUMBER, TokenType.REPLACE}
 
@@ -108,6 +110,9 @@ class TextFormat:
         pending_scale = 0
         last_scale_comma = None
         have_color = False
+        # scientific notation, like E+00: (E or e, sign, exponent placeholders)
+        exponent = None
+        any_color = any_exponent = False
 
         # amend cls.Token stream to ease code production
         stream = iter(self.Element(i, *e) for i, e in enumerate(
@@ -130,7 +135,8 @@ class TextFormat:
                 if sections > 4:
                     raise ValueError
                 yield self._finalize_tokenize(
-                    tokens, have_decimal, have_thousands, percents, scale + pending_scale)
+                    tokens, have_decimal, have_thousands, percents, scale + pending_scale,
+                    exponent)
                 tokens = []
                 have_decimal = False
                 have_thousands = False
@@ -139,9 +145,32 @@ class TextFormat:
                 pending_scale = 0
                 last_scale_comma = None
                 have_color = False
+                exponent = None
 
             elif element.char == '@':
                 tokens.append(self.Token(element.char, self.TokenType.REPLACE, element.position))
+
+            elif exponent is not None and element.code in self.FORMAT_NUMBER:
+                # Excel ignores a comma after the exponent, but not other digits
+                if element.code != ',':
+                    raise ValueError
+
+            elif element.code == 'e' and element.next_code in ('+', '-') and any(
+                    t.type == self.TokenType.NUMBER for t in tokens):
+                sign = next(stream).char
+                digits = ''
+                position = element.position + 2
+                while position < len(format) and format[position] in '0#':
+                    digits += format[position]
+                    position += 1
+                if not digits or exponent is not None:
+                    raise ValueError
+                for _ in digits:
+                    next(stream)
+                exponent = (element.char, sign, digits)
+                any_exponent = True
+                tokens.append(self.Token(
+                    element.char, self.TokenType.EXPONENT, element.position))
 
             elif element.code in self.FORMAT_NUMBER and not (
                     last_date and (
@@ -197,7 +226,7 @@ class TextFormat:
                 # TEXT() leaves the color out, but a section has at most one
                 if have_color:
                     raise ValueError
-                have_color = True
+                have_color = any_color = True
                 color = self.RE_COLOR.match(format, element.position)
                 for _ in range(color.end() - element.position - 1):
                     next(stream)
@@ -255,14 +284,24 @@ class TextFormat:
             else:
                 tokens.append(self.Token(element.char, self.TokenType.STRING, element.position))
 
+        # Excel's TEXT() does not take a color in a format with an exponent
+        if any_color and any_exponent:
+            raise ValueError
+
         # a section left empty after its ';' is still a section: it shows nothing
         if tokens or sections > 1:
             yield self._finalize_tokenize(
-                tokens, have_decimal, have_thousands, percents, scale + pending_scale)
+                tokens, have_decimal, have_thousands, percents, scale + pending_scale,
+                exponent)
 
     @classmethod
-    def _finalize_tokenize(
-            cls, tokens: List[Token], decimal, thousands, percents, scale) -> Tokenized:
+    def _finalize_tokenize(cls, tokens: List[Token], decimal, thousands, percents, scale,
+                           exponent=None) -> Tokenized:
+        if exponent is not None:
+            if percents:
+                raise ValueError
+            # the value is scaled by the exponent, so commas do not divide it
+            scale = 0
         types = {token.type for token in tokens}
         if cls.TokenType.AM_PM in types:
             # replace with the 12 hours version of hours
@@ -273,7 +312,7 @@ class TextFormat:
         if len(types.intersection(cls.FORMAT_TYPES)) > 1:
             raise ValueError
         return cls.Tokenized(
-            tuple(tokens), frozenset(types), decimal, thousands, percents, scale)
+            tuple(tokens), frozenset(types), decimal, thousands, percents, scale, exponent)
 
     def format_value(self, data) -> str:
         tokenized_formats = self.tokenized_formats
@@ -334,17 +373,11 @@ class TextFormat:
             if len(tokenized_formats) < 2 and not (
                     self.TokenType.NUMBER in tokenized_format.types and
                     not any(t.token == '/' for t in tokenized_format.tokens) and
+                    tokenized_format.exponent is None and
                     self._round(data, tokenized_format)[0] == 0):
                 amended_tokens = (
                     self.Token('-', self.TokenType.STRING, -1), *tokenized_format.tokens)
-                tokenized_format = self.Tokenized(
-                    tokens=amended_tokens,
-                    types=tokenized_format.types,
-                    decimal=tokenized_format.decimal,
-                    thousands=tokenized_format.thousands,
-                    percents=tokenized_format.percents,
-                    scale=tokenized_format.scale,
-                )
+                tokenized_format = tokenized_format._replace(tokens=amended_tokens)
 
         format_tokens, format_types = tokenized_format[:2]
         if self.TokenType.DATETIME in format_types:
@@ -421,7 +454,64 @@ class TextFormat:
         return rounded, decimals
 
     def _number_converter(self, number_value, tokenized: Tokenized):
+        if tokenized.exponent is not None:
+            return self._scientific_converter(number_value, tokenized)
         number_value, decimals = self._round(number_value, tokenized)
+        return self._render_number(number_value, decimals, tokenized)
+
+    def _scientific_converter(self, number_value, tokenized: Tokenized):
+        """Format a number in scientific notation, like 0.00E+00 or ##0.0E+0"""
+        e_char, sign, exponent_digits = tokenized.exponent
+        tokens = tokenized.tokens
+        split = next(i for i, t in enumerate(tokens) if t.type == self.TokenType.EXPONENT)
+        mantissa_tokens, tail_tokens = tokens[:split], tokens[split + 1:]
+
+        integer_tokens = tuple(it.takewhile(lambda t: t.token != '.', mantissa_tokens))
+        integers = sum(len(t.token) for t in integer_tokens
+                       if t.type == self.TokenType.NUMBER)
+        decimals = 0
+        if tokenized.decimal:
+            number_format = ''.join(
+                t.token for t in mantissa_tokens if t.type == self.TokenType.NUMBER)
+            decimals = len(number_format.split('.', 1)[1])
+        quantum = Decimal(1).scaleb(-decimals)
+
+        value = Decimal(repr(number_value))
+        if value:
+            # with several integer placeholders the exponent is a multiple of
+            # their count: TEXT(12345,"##0.0E+0") is "12.3E+3"
+            if integers:
+                exponent = value.adjusted() // integers * integers
+            else:
+                exponent = value.adjusted() + 1
+            mantissa = value.scaleb(-exponent).quantize(quantum, rounding=ROUND_HALF_UP)
+            if mantissa >= 10 ** integers:
+                exponent += max(integers, 1)
+                mantissa = value.scaleb(-exponent).quantize(quantum, rounding=ROUND_HALF_UP)
+        else:
+            # zero shows every integer placeholder as 0: TEXT(0,"#0.0E+0") is "00.0E+0"
+            exponent = 0
+            mantissa = value.quantize(quantum)
+            mantissa_tokens = tuple(
+                self.Token('0' * len(t.token), t.type, t.position)
+                if t.type == self.TokenType.NUMBER and i < len(integer_tokens) else t
+                for i, t in enumerate(mantissa_tokens))
+
+        exponent_sign = '-' if exponent < 0 else sign.replace('-', '')
+        # the exponent's digits fill its placeholders from the right, like an
+        # integer: an unused 0 shows a zero, an unused # shows nothing
+        digits = str(abs(exponent))[::-1]
+        exponent_text = ''.join(
+            digits[i] if i < len(digits) else self.NUMBER_TOKEN_MATCH[code] or ''
+            for i, code in enumerate(exponent_digits[::-1]))[::-1]
+        exponent_text = digits[len(exponent_digits):][::-1] + exponent_text
+        return '{}{}{}{}{}'.format(
+            self._render_number(mantissa, decimals, tokenized._replace(
+                tokens=mantissa_tokens, exponent=None)),
+            e_char, exponent_sign, exponent_text,
+            ''.join(t.token for t in tail_tokens))
+
+    def _render_number(self, number_value, decimals, tokenized: Tokenized):
         thousands = self.thousands_format if tokenized.thousands else ''
 
         tokens_iter = iter(tokenized.tokens)
