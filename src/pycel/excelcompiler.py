@@ -473,7 +473,7 @@ class ExcelCompiler:
 
     def value_tree_str(self, address, indent=0):
         iterative_eval_tracker.inc_iteration_number()
-        yield from self._value_tree_str(address)
+        yield from self._value_tree_str(address, indent)
 
     def _value_tree_str(self, address, indent=0):
         """Generator which returns a formatted dependency graph"""

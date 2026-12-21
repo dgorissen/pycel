@@ -272,6 +272,10 @@ def test_value_tree_str(excel_compiler):
     ]
     assert expected == list(excel_compiler.value_tree_str(out_address))
 
+    expected = ['  ' + line for line in expected]
+    assert expected == list(
+        excel_compiler.value_tree_str(out_address, indent=2))
+
 
 def test_value_tree_str_circular(circular_ws):
 
