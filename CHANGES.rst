@@ -56,6 +56,8 @@ Fixed
   returning #VALUE! (TEXT(-1234.5,"#,##0.00;[Red]-#,##0.00") is "-1,234.50")
 * Fixed TEXT() to show numbers in scientific notation such as ``0.00E+00`` or
   ``##0.0E+0`` instead of returning #VALUE! (TEXT(12345.678,"0.00E+00") is "1.23E+04")
+* Fixed TEXT() day names (``ddd``, ``dddd``) before 1900-03-01 to match Excel and
+  WEEKDAY(), which count the non-existent 1900-02-29 (TEXT(1,"dddd") is "Sunday")
 * Fixed BIN2DEC(), OCT2DEC(), HEX2DEC() and the base to base conversions to
   return #NUM! for text with a sign, spaces, underscores or a 0x / 0b / 0o prefix,
   and 0 for empty text, as Excel does

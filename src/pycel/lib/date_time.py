@@ -224,8 +224,8 @@ class DateTimeFormatter:
         'mmm': lambda d: d._strftime('%b'),
         'mm': lambda d: "{:02d}".format(d.month),
         'm': lambda d: str(d.month),
-        'dddd': lambda d: d._strftime('%A'),
-        'ddd': lambda d: d._strftime('%a'),
+        'dddd': lambda d: calendar.day_name[d._weekday],
+        'ddd': lambda d: calendar.day_abbr[d._weekday],
         'dd': lambda d: "{:02d}".format(d.day),
         'd': lambda d: str(d.day),
         'hh': lambda d: "{:02d}".format(d.hour),
@@ -363,6 +363,13 @@ class DateTimeFormatter:
         return self._datetime.strftime(format)
 
     @property
+    def _weekday(self):
+        # Monday is 0. Excel counts the non-existent 1900-02-29, so before
+        # 1900-03-01 its day names are one day behind the real calendar:
+        # serial 1 (1900-01-01) is a Sunday and serial 0 a Saturday.
+        return (math.floor(self.serial_number) + 5) % 7
+
+    @property
     def _datetime(self):
         if self._cached_datetime is None:
             try:
@@ -371,12 +378,12 @@ class DateTimeFormatter:
                     self.minute, self.second, self.microsecond)
             except ValueError:
                 if (self.year, self.month, self.day) == (1900, 1, 0):
-                    # preserve day of the week for 1900-01-00
+                    # any valid day in January 1900
                     self._cached_datetime = dt.datetime(
                         self.year, self.month, self.day + 7, self.hour,
                         self.minute, self.second, self.microsecond)
                 elif (self.year, self.month, self.day) == (1900, 2, 29):
-                    # preserve day of the week for 1900-02-29
+                    # any valid day in February 1900
                     self._cached_datetime = dt.datetime(
                         self.year, self.month, self.day - 7, self.hour,
                         self.minute, self.second, self.microsecond)

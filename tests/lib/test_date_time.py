@@ -540,6 +540,18 @@ def test_yearfrac_ws(fixture_xls_copy):
         (2591.38063671296, 'ss', '07'),
         (2591.38063671296, '.000', '.012'),
 
+        # Excel counts 1900-02-29, so earlier day names are a day behind
+        (0, 'dddd', 'Saturday'),
+        (0, 'ddd', 'Sat'),
+        (1, 'dddd', 'Sunday'),
+        (1.75, 'dddd', 'Sunday'),
+        (59, 'dddd', 'Tuesday'),
+        (60, 'dddd', 'Wednesday'),
+        ('60', 'ddd', 'Wed'),
+        (61, 'dddd', 'Thursday'),
+        ('1900-01-01', 'dddd', 'Sunday'),
+        ('1900-02-28 12:00', 'dddd', 'Tuesday'),
+
         (True, '', None),
         (False, '', None),
         ({}, '', None),
