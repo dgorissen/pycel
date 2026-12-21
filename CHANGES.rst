@@ -48,6 +48,17 @@ Fixed
   section (TEXT(1.5,"@")); the number is shown as General, as Excel does
 * Fixed TEXT() to show a space for an unused ``?`` digit placeholder, and for the
   thousands separator in front of it, instead of a zero (TEXT(1.5,"0.0?") is "1.5 ")
+* Fixed TEXT() to show ``_`` and the character after it as one space, instead of
+  both characters (TEXT(1234,"#,##0_);(#,##0)") is "1,234 ")
+* Fixed TEXT() to show nothing for a format section left empty, such as the
+  negative section of "0;" or the zero section of "0;-0;" (TEXT(-5,"0;") is ""),
+  and to return #VALUE! for a format with more than four sections
+* Fixed TEXT() to leave out a color such as ``[Red]`` or ``[Color10]`` instead of
+  returning #VALUE! (TEXT(-1234.5,"#,##0.00;[Red]-#,##0.00") is "-1,234.50")
+* Fixed TEXT() to show numbers in scientific notation such as ``0.00E+00`` or
+  ``##0.0E+0`` instead of returning #VALUE! (TEXT(12345.678,"0.00E+00") is "1.23E+04")
+* Fixed TEXT() day names (``ddd``, ``dddd``) before 1900-03-01 to match Excel and
+  WEEKDAY(), which count the non-existent 1900-02-29 (TEXT(1,"dddd") is "Sunday")
 * Fixed BIN2DEC(), OCT2DEC(), HEX2DEC() and the base to base conversions to
   return #NUM! for text with a sign, spaces, underscores or a 0x / 0b / 0o prefix,
   and 0 for empty text, as Excel does
