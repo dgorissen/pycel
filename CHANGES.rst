@@ -43,6 +43,7 @@ Fixed
 
 * Fixed SUMPRODUCT() for scalar case (thanks @igheorghita)
 * Fixed TRIM() to strip leading and trailing spaces
+* Fixed ExcelCompiler.value_tree_str() to apply its ``indent`` argument, which was ignored
 * Fixed TEXT() to round .5 ties away from zero, as Excel does (TEXT(2.5,"0") is "3")* Fixed TEXT() raising IndexError for a number when the format only has a text
   section (TEXT(1.5,"@")); the number is shown as General, as Excel does
 * Fixed TEXT() to show a space for an unused ``?`` digit placeholder, and for the

@@ -273,6 +273,18 @@ def test_value_tree_str(excel_compiler):
     assert expected == list(excel_compiler.value_tree_str(out_address))
 
 
+@pytest.mark.parametrize('indent', (0, 1, 4))
+def test_value_tree_str_indent(excel_compiler, indent):
+    out_address = 'trim-range!B2'
+    excel_compiler.evaluate(out_address)
+
+    unindented = list(excel_compiler.value_tree_str(out_address))
+    assert unindented
+
+    result = list(excel_compiler.value_tree_str(out_address, indent=indent))
+    assert result == [' ' * indent + line for line in unindented]
+
+
 def test_value_tree_str_circular(circular_ws):
 
     out_address = 'Sheet1!B8'
