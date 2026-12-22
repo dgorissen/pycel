@@ -175,7 +175,8 @@ def factdouble(value):
     if isinstance(value, str):
         return VALUE_ERROR
     # 301!! and up overflow a double, so Excel returns #NUM!
-    if not 0 <= value < 301:
+    # Excel takes -1!! as 1, like 0!!, and returns #NUM! below -1
+    if not -1 <= value < 301:
         return NUM_ERROR
 
     # multiply as Python ints: np.prod() wraps around in int64 from 34!!
