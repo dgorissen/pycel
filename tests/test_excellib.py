@@ -671,6 +671,7 @@ def test_trunc(number, num_digits, result):
         (1, 1, math.pi / 4),
         (1, 0, 0),
         (0, 1, math.pi / 2),
+        (0, 0, DIV0),
         (NA_ERROR, 1, NA_ERROR),
         (1, NA_ERROR, NA_ERROR),
         (DIV0, 1, DIV0),

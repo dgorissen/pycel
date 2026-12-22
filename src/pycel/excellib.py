@@ -69,6 +69,11 @@ def atan2_(x_num, y_num):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   ATAN2-function-C04592AB-B9E3-4908-B428-C96B3A565033
 
+    if x_num == y_num == 0:
+        # Excel returns #DIV/0! when both arguments are 0, where
+        # math.atan2(0, 0) returns 0.0
+        return DIV0
+
     # swap arguments
     return math.atan2(y_num, x_num)
 
