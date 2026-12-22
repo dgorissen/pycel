@@ -480,6 +480,11 @@ def test_substitute(text, old_text, new_text, instance_num, expected):
         (39815.17, 'dddd, mmmm dd, yyyy', 'Friday, January 02, 2009'),
         (0, 'dddd, mmmm d, yyyy', 'Saturday, January 0, 1900'),
         (59.5, 'ddd d-mmm-yyyy h:mm', 'Tue 28-Feb-1900 12:00'),
+        (-5, 'dddd', VALUE_ERROR),
+        (-0.4, 'ddd', VALUE_ERROR),
+        (12345678, 'dddd', VALUE_ERROR),
+        (2958465.5, 'dddd', 'Friday'),
+        (2958466, 'ddd', VALUE_ERROR),
         ('1989-12-31 15:30:00', 'MM/DD/YYYY hh:mm AM/PM', '12/31/1989 03:30 pm'),
 
         # Percentage

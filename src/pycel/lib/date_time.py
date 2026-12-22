@@ -367,6 +367,9 @@ class DateTimeFormatter:
         # Monday is 0. Excel counts the non-existent 1900-02-29, so before
         # 1900-03-01 its day names are one day behind the real calendar:
         # serial 1 (1900-01-01) is a Sunday and serial 0 a Saturday.
+        if not 0 <= self.serial_number < DATE_MAX_INT:
+            # out of the date range, like the other date codes
+            raise ValueError
         return (math.floor(self.serial_number) + 5) % 7
 
     @property
