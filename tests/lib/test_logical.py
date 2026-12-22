@@ -296,3 +296,37 @@ def test_switch(expected, test_value):
 )
 def test_xor_(expected, test_value):
     assert xor_(*test_value) == expected
+
+
+@pytest.mark.parametrize(
+    'expected, test_value', (
+        (False, (True, True)),
+        (True, (True, False)),
+        (False, (True, False, True)),
+        (True, (1, 0)),
+        (False, (0, 0)),
+        (True, (2.5, ('x', 0))),
+    )
+)
+def test_xor_is_logical(expected, test_value):
+    # Excel returns a logical: 1 and 0 are numbers to ISLOGICAL() and to &
+    assert xor_(*test_value) is expected
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        ('=XOR(TRUE,FALSE)', True),
+        ('=XOR(TRUE,TRUE)', False),
+        ('=XOR(TRUE,FALSE)&""', 'TRUE'),
+        ('=XOR(TRUE,TRUE)&""', 'FALSE'),
+        ('=ISLOGICAL(XOR(TRUE,FALSE))', True),
+        ('=ISLOGICAL(XOR(1,1))', True),
+    )
+)
+def test_xor_in_formula(formula, expected):
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'] = formula
+    result = ExcelCompiler(excel=wb).evaluate(f'{ws.title}!A1')
+    assert result == expected
+    assert type(result) is type(expected)

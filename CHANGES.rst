@@ -41,6 +41,7 @@ Changed
 Fixed
 -----
 
+* Fixed XOR() to return TRUE or FALSE instead of 1 or 0 (=XOR(TRUE,FALSE)&"" is "TRUE")
 * Fixed SUMPRODUCT() for scalar case (thanks @igheorghita)
 * Fixed TRIM() to strip leading and trailing spaces
 * Fixed ExcelCompiler.value_tree_str() to apply its ``indent`` argument, which was ignored
