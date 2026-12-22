@@ -1378,6 +1378,9 @@ def build_operator_operand_fixup(capture_error_state):
         try:
             if op == 'USub':
                 result = PYTHON_AST_OPERATORS[op](right_op)
+            elif op == 'Pow' and left_op == 0 and right_op == 0:
+                # =0^0: Excel returns #NUM!, Python 1
+                raise OverflowError
             else:
                 result = PYTHON_AST_OPERATORS[op](left_op, right_op)
             if isinstance(result, complex):
