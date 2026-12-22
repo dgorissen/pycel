@@ -463,7 +463,12 @@ def test_npv_ws(fixture_xls_copy):
 
 @pytest.mark.parametrize(
     'data, expected', (
-        ((0, 0), NA_ERROR),
+        ((0, 0), NUM_ERROR),
+        ((0, 0.0), NUM_ERROR),
+        ((False, False), NUM_ERROR),
+        (('0', '0'), NUM_ERROR),
+        ((None, None), NUM_ERROR),
+        ((0, 0.5), 0),
         ((0, 1), 0),
         ((1, 0), 1),
         ((1, 2), 1),
