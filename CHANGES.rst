@@ -94,6 +94,8 @@ Fixed
 * Fixed RIGHT() to return an empty string for num_chars between 0 and 1
 * Fixed FACT() and FACTDOUBLE() to return #NUM! when the result overflows a
   double, and FACTDOUBLE() to stop wrapping around in int64 from 34
+* Fixed FACTDOUBLE() to return 1 from -1 up to 0 instead of #NUM!, as Excel does
+  (FACTDOUBLE(-1) is 1, FACTDOUBLE(-1.5) is #NUM!)
 * Fixed ROUND(), ROUNDDOWN() and ROUNDUP() raising decimal.InvalidOperation
   for a large num_digits (ROUND(1E+20,10)), and ROUNDUP() returning inf
   instead of #NUM! when the result overflows

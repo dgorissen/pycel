@@ -257,7 +257,13 @@ def test_fact(result, number):
         (VALUE_ERROR, True),
         (VALUE_ERROR, False),
         (VALUE_ERROR, 'AA'),
-        (NUM_ERROR, -1),
+        (1, -1),
+        (1, '-1'),
+        (1, -0.5),
+        (NUM_ERROR, -1.0000001),
+        (NUM_ERROR, -1.5),
+        (NUM_ERROR, -2),
+        (NUM_ERROR, -3),
         (DIV0, DIV0),
     )
 )
