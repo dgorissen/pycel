@@ -201,7 +201,8 @@ def xor_(*args):
         # return error code
         return values
     else:
-        return sum(bool(v) for v in values) % 2
+        # a logical, as and_() and or_() return: =XOR(TRUE,FALSE)&"" is "TRUE"
+        return sum(bool(v) for v in values) % 2 == 1
 
 
 # Older mappings for excel functions that match Python built-in and keywords
