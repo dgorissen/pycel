@@ -442,7 +442,8 @@ class TextFormat:
                 t.token for t in tokenized.tokens if t.type == self.TokenType.NUMBER)
             decimals = len(number_format.split('.', 1)[1])
         # Excel rounds half away from zero (TEXT(0.125,"0.00") = "0.13")
-        number_value = Decimal(repr(number_value))
+        # and works with 15 significant digits, so 2.675 * 100 is 267.5
+        number_value = Decimal('%.15g' % number_value)
         if tokenized.scale:
             # each trailing comma divides by 1000: TEXT(1234567,"#,##0,") = "1,235"
             number_value = number_value.scaleb(-3 * tokenized.scale)
