@@ -43,12 +43,17 @@ TIME_CHARS = set('0123456789')
 SECS_CHARS = TIME_CHARS | {'.'}
 
 
+def _is_serial_number(value):
+    """Whether a number is in Excel's date range, which ends with 9999-12-31"""
+    return 0 <= value < DATE_MAX_INT
+
+
 def serial_number_wrapper(f):
     """Validations and conversions for date-time serial numbers"""
     @functools.wraps(f)
     @excel_helper(number_params=0)
     def wrapped(date_serial_number):
-        if date_serial_number < 0:
+        if not _is_serial_number(date_serial_number):
             return NUM_ERROR
         return f(date_serial_number)
     return wrapped
@@ -67,7 +72,7 @@ def time_value_wrapper(f):
                 return a_timevalue
         if a_timevalue is None:
             a_timevalue = 0
-        elif a_timevalue < 0:
+        elif not _is_serial_number(a_timevalue):
             return NUM_ERROR
         return f(a_timevalue)
     return wrapped
@@ -497,7 +502,7 @@ def _date_serial(value):
             return value
     elif value is None:
         value = 0
-    if value < 0:
+    if not _is_serial_number(value):
         return NUM_ERROR
     return math.floor(value)
 
@@ -572,7 +577,7 @@ def months_inc(start_date, months, eomonth=False):
     months = coerce_to_number(months, convert_all=True)
     if isinstance(start_date, str) or isinstance(months, str):
         return VALUE_ERROR
-    if start_date < 0:
+    if not _is_serial_number(start_date):
         return NUM_ERROR
     y, m, d = date_from_int(start_date)
     # Excel truncates fractional months
@@ -634,7 +639,7 @@ def _holiday_serials(holidays):
             continue
         if isinstance(holiday, str) or not is_number(holiday):
             return holiday if holiday in ERROR_CODES else VALUE_ERROR
-        if holiday < 0:
+        if not _is_serial_number(holiday):
             return NUM_ERROR
         serials.add(math.floor(holiday))
     return serials
@@ -652,7 +657,7 @@ def _weekdays_to(serial_number):
 def networkdays(start_date, end_date, holidays=None):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   networkdays-function-48e717bf-a7a3-495f-969e-5005e3eb18e7
-    if start_date < 0 or end_date < 0:
+    if not (_is_serial_number(start_date) and _is_serial_number(end_date)):
         return NUM_ERROR
     holidays = _holiday_serials(holidays)
     if holidays in ERROR_CODES:
@@ -760,7 +765,7 @@ WEEKDAY_RETURN_TYPES = {
 def weekday(serial_number, return_type=1):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   weekday-function-60e44483-2ed1-439f-8bd0-e404c190949a
-    if serial_number < 0 or return_type not in WEEKDAY_RETURN_TYPES:
+    if not _is_serial_number(serial_number) or return_type not in WEEKDAY_RETURN_TYPES:
         return NUM_ERROR
     first_day, first_number = WEEKDAY_RETURN_TYPES[return_type]
     return (math.floor(serial_number) - 1 - first_day) % 7 + first_number
@@ -777,7 +782,7 @@ def weeknum(serial_number, return_type=1):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   weeknum-function-e5c43a03-b4ab-426c-b411-b18c13c75340
     return_type = int(return_type)
-    if serial_number < 0 or (
+    if not _is_serial_number(serial_number) or (
             return_type != 21 and return_type not in WEEKNUM_RETURN_TYPES):
         return NUM_ERROR
     serial_number = math.floor(serial_number)
@@ -795,7 +800,7 @@ def weeknum(serial_number, return_type=1):
 def workday(start_date, days, holidays=None):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   workday-function-f764a5b7-05fc-4494-9486-60d494efbf33
-    if start_date < 0:
+    if not _is_serial_number(start_date):
         return NUM_ERROR
     holidays = _holiday_serials(holidays)
     if holidays in ERROR_CODES:
@@ -808,8 +813,8 @@ def workday(start_date, days, holidays=None):
         result += step
         while _is_weekend(result) or result in holidays:
             result += step
-    if not 0 <= result < DATE_MAX_INT:
-        return NUM_ERROR
+        if not _is_serial_number(result):
+            return NUM_ERROR
     return result
 
 
