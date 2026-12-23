@@ -43,6 +43,7 @@ Fixed
 
 * Fixed XOR() to return TRUE or FALSE instead of 1 or 0 (=XOR(TRUE,FALSE)&"" is "TRUE")
 * Fixed SUMPRODUCT() for scalar case (thanks @igheorghita)
+* Fixed ISOWEEKNUM() and WEEKNUM(,21) to return 52 for the serial numbers 0 and 1
 * Fixed TRIM() to strip leading and trailing spaces
 * Fixed ExcelCompiler.value_tree_str() to apply its ``indent`` argument, which was ignored
 * Fixed TEXT() to round .5 ties away from zero, as Excel does (TEXT(2.5,"0") is "3")* Fixed TEXT() raising IndexError for a number when the format only has a text
