@@ -84,6 +84,8 @@ Fixed
   match a date written as text in the criteria, such as ">=3/15/2024"
 * Fixed MATCH() to ignore empty cells in the lookup array, which corrupted the
   binary search for match_type 1 (#148)
+* Fixed INDEX(), VLOOKUP() and HLOOKUP() to round a fractional row or column number
+  down, as Excel does, instead of raising TypeError (=INDEX(A1:A8,5/2))
 * Fixed validate_serialized() printing the same value twice in mismatch reports
 * Fixed EDATE() month-end clamping, and fractional months and out-of-range results in EDATE() and EOMONTH()
 * Fixed NPV() to return #DIV/0! for a rate of -1

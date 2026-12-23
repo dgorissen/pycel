@@ -10,6 +10,7 @@
 """
 Python equivalents of Lookup and Reference library functions
 """
+import math
 from bisect import bisect_right
 
 import numpy as np
@@ -216,6 +217,7 @@ def hlookup(lookup_value, table_array, row_index_num, range_lookup=True):
     if not list_like(table_array):
         return NA_ERROR
 
+    row_index_num = math.floor(row_index_num)
     if row_index_num <= 0:
         return VALUE_ERROR
 
@@ -256,6 +258,10 @@ def index(array, row_num, col_num=None):
         ref_addr = array[0][0].address_at_offset
     else:
         ref_addr = None
+
+    # Excel rounds down, so -0.5 is an error and not row or column 0
+    row_num = row_num and math.floor(row_num)
+    col_num = col_num and math.floor(col_num)
 
     def array_data(row, col):
         if ref_addr:
@@ -488,6 +494,7 @@ def vlookup(lookup_value, table_array, col_index_num, range_lookup=True):
     if not list_like(table_array):
         return NA_ERROR
 
+    col_index_num = math.floor(col_index_num)
     if col_index_num <= 0:
         return '#VALUE!'
 
