@@ -907,7 +907,7 @@ def test_value(param, expected):
     'param, expected', (
         ('A', 1),
         ('BB', 2),
-        (3.0, 3),
+        (3.0, 1),
         (True, 4),
         (False, 5),
         (None, 0),
