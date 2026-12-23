@@ -44,6 +44,8 @@ Fixed
 * Fixed XOR() to return TRUE or FALSE instead of 1 or 0 (=XOR(TRUE,FALSE)&"" is "TRUE")
 * Fixed SUMPRODUCT() for scalar case (thanks @igheorghita)
 * Fixed TRIM() to strip leading and trailing spaces
+* Fixed small and large numbers joined to text or passed to a text function to
+  be written as Excel does (=0.00001&"" is "0.00001", =1E+20&"" is "1E+20")
 * Fixed ExcelCompiler.value_tree_str() to apply its ``indent`` argument, which was ignored
 * Fixed TEXT() to round .5 ties away from zero, as Excel does (TEXT(2.5,"0") is "3")* Fixed TEXT() raising IndexError for a number when the format only has a text
   section (TEXT(1.5,"@")); the number is shown as General, as Excel does

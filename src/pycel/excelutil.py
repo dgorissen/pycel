@@ -13,6 +13,7 @@ import math
 import operator
 import re
 import threading
+from decimal import Context, Decimal, ROUND_HALF_UP
 
 import numpy as np
 from openpyxl.formula.tokenizer import Tokenizer
@@ -1051,9 +1052,21 @@ def coerce_to_number(value, convert_all=False):
 def number_to_string(value):
     """A number as Excel writes it into text: rounded to 15 significant digits"""
     value = coerce_to_number(value)
-    if isinstance(value, float) and math.isfinite(value):
-        value = coerce_to_number(float('%.15g' % value))
-    return str(value)
+    if not (isinstance(value, (int, float)) and math.isfinite(value)):
+        return str(value)
+
+    # Excel writes the number out in full if that takes 20 characters or less
+    text = '%.15G' % value
+    rounded = Decimal(text)
+    full_text = '{:f}'.format(rounded)
+    if len(full_text.lstrip('-')) <= 20:
+        return full_text
+
+    if abs(rounded.adjusted()) >= 99:
+        # Excel shows one digit less for exponents from 99
+        context = Context(prec=14, rounding=ROUND_HALF_UP)
+        text = '{:E}'.format(context.create_decimal(rounded).normalize())
+    return text
 
 
 def coerce_to_string(value):
