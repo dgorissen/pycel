@@ -165,6 +165,7 @@ Added
 -----
 
 * Added CHOOSE() function
+* Added COMBIN(), PERMUT() and QUOTIENT() functions
 * Added FORECAST() function
 * Added INTERCEPT() function
 * Added IFNA() function
