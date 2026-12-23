@@ -56,6 +56,8 @@ Fixed
   and to return #VALUE! for a format with more than four sections
 * Fixed TEXT() to leave out a color such as ``[Red]`` or ``[Color10]`` instead of
   returning #VALUE! (TEXT(-1234.5,"#,##0.00;[Red]-#,##0.00") is "-1,234.50")
+* Fixed TEXT() to read ``General`` as a number format instead of as date codes and
+  letters (TEXT(1.5,"General") is "1.5", TEXT(-2,"General;(General)") is "(2)")
 * Fixed TEXT() to show numbers in scientific notation such as ``0.00E+00`` or
   ``##0.0E+0`` instead of returning #VALUE! (TEXT(12345.678,"0.00E+00") is "1.23E+04")
 * Fixed TEXT() day names (``ddd``, ``dddd``) before 1900-03-01 to match Excel and

@@ -59,8 +59,10 @@ class TextFormat:
         AM_PM = 4
         REPLACE = 5
         EXPONENT = 6
+        GENERAL = 7
 
-    FORMAT_TYPES = {TokenType.DATETIME, TokenType.NUMBER, TokenType.REPLACE}
+    FORMAT_TYPES = {
+        TokenType.DATETIME, TokenType.GENERAL, TokenType.NUMBER, TokenType.REPLACE}
 
     def __init__(self, format: str):
         self.format = format
@@ -149,6 +151,13 @@ class TextFormat:
 
             elif element.char == '@':
                 tokens.append(self.Token(element.char, self.TokenType.REPLACE, element.position))
+
+            elif format.lower().startswith('general', element.position):
+                if any(t.type == self.TokenType.GENERAL for t in tokens):
+                    raise ValueError
+                for _ in range(len('general') - 1):
+                    next(stream)
+                tokens.append(self.Token('general', self.TokenType.GENERAL, element.position))
 
             elif exponent is not None and element.code in self.FORMAT_NUMBER:
                 # Excel ignores a comma after the exponent, but not other digits
@@ -392,6 +401,10 @@ class TextFormat:
                 return ''.join(tokens)
         elif self.TokenType.NUMBER in format_types:
             return self._number_converter(data, tokenized_format)
+        elif self.TokenType.GENERAL in format_types:
+            return ''.join(
+                self._general_converter(data) if t.type == self.TokenType.GENERAL else t.token
+                for t in format_tokens)
         else:
             # return the format directly
             return ''.join(t.token for t in tokenized_format.tokens)

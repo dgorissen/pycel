@@ -490,6 +490,27 @@ def test_substitute(text, old_text, new_text, instance_num, expected):
         # Percentage
         ('0.244740088392962', '0%', '24%'),
         ('0.244740088392962', '0.0%', '24.5%'),
+
+        # General
+        (1.5, 'General', '1.5'),
+        (-3, 'general', '-3'),
+        (0, 'GENERAL', '0'),
+        (1234567, 'General', '1234567'),
+        (123456789012, 'General', '1.23457E+11'),
+        (True, 'General', 'TRUE'),
+        ('abc', 'General', 'abc'),
+        (-2.5, 'General\" kg\"', '-2.5 kg'),
+        (-2.5, '\"n=\"General', '-n=2.5'),
+        (-2.5, 'General;(General);\"zero\"', '(2.5)'),
+        (0, 'General;(General);\"zero\"', 'zero'),
+        (-2.5, '0.00;General', '2.5'),
+        (-2.5, '[Red]General', '-2.5'),
+        (-2.5, 'General%', '-2.5%'),
+        (-2.5, 'General,', '-2.5,'),
+        ('abc', 'General;General;General;\"t\"@', 'tabc'),
+        (1, 'General0', VALUE_ERROR),
+        (1, 'General General', VALUE_ERROR),
+        (1, 'General@', VALUE_ERROR),
         ('0.244740088392962', '0.00%', '24.47%'),
         ('0.244740088392962', '0#,#%%%%%%%', '24,474,008,839,296%%%%%%%'),
 
