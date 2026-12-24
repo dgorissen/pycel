@@ -11,11 +11,12 @@
 Python equivalents of Statistics Excel functions
 """
 import math
+import sys
 from heapq import nlargest, nsmallest
 
 import numpy as np
 
-from pycel.excellib import _numerics
+from pycel.excellib import _numerics, _valid_choice
 from pycel.excelutil import (
     coerce_to_number,
     DIV0,
@@ -790,9 +791,18 @@ def normsinv(probability):
     #   percentrank-inc-function-149592c9-00c0-49ba-86c1-c1f45b80463a
 
 
-# def permut(value):
+@excel_math_func
+def permut(number, number_chosen):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   permut-function-3bd1cb9a-2880-41ab-a197-f246a7a602d3
+    if not _valid_choice(number, number_chosen):
+        return NUM_ERROR
+    result = 1
+    for i in range(int(number_chosen)):
+        result *= int(number) - i
+        if result > sys.float_info.max:
+            return NUM_ERROR
+    return result
 
 
 # def permutationa(value):

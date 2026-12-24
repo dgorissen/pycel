@@ -133,6 +133,26 @@ def ceiling_precise(number, significance=1):
         significance, math.ceil(_multiples(number, significance)))
 
 
+def _valid_choice(number, number_chosen):
+    """Whether number_chosen items can be taken from number, for COMBIN() and PERMUT()"""
+    return 0 <= number < 2 ** 31 - 1 and 0 <= number_chosen < int(number) + 1
+
+
+@excel_math_func
+def combin(number, number_chosen):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   combin-function-12a3f276-0a21-423a-8de6-06990aaf638a
+    if not _valid_choice(number, number_chosen):
+        return NUM_ERROR
+    number, chosen = int(number), int(number_chosen)
+    result = 1
+    for i in range(min(chosen, number - chosen)):
+        result = result * (number - i) // (i + 1)
+        if result > sys.float_info.max:
+            return NUM_ERROR
+    return result
+
+
 def conditional_format_ids(*args):
     """helper function for getting conditional format ids"""
     # Excel reference: https://support.microsoft.com/en-us/office/
@@ -388,6 +408,22 @@ def pv(rate, nper, pmt, fv=0, type_=0):
         return 1 / (1 + rate) ** nper * (-fv - val)
     else:
         return -fv - pmt * nper
+
+
+@excel_helper(cse_params=-1)
+def quotient(numerator, denominator):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   quotient-function-9f7bf099-2a18-4282-8fa4-65290cc99dee
+    if isinstance(numerator, bool) or isinstance(denominator, bool):
+        return VALUE_ERROR
+    numerator = coerce_to_number(numerator, convert_all=True)
+    denominator = coerce_to_number(denominator, convert_all=True)
+    if isinstance(numerator, str) or isinstance(denominator, str):
+        return VALUE_ERROR
+    if denominator == 0:
+        return DIV0
+    result = numerator / denominator
+    return math.trunc(result) if math.isfinite(result) else NUM_ERROR
 
 
 @excel_math_func

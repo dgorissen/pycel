@@ -20,6 +20,7 @@ from pycel.excellib import (
     ceiling,
     ceiling_math,
     ceiling_precise,
+    combin,
     conditional_format_ids,
     even,
     fact,
@@ -38,6 +39,7 @@ from pycel.excellib import (
     odd,
     power,
     pv,
+    quotient,
     round_,
     rounddown,
     roundup,
@@ -430,6 +432,60 @@ class TestMod:
 )
 def test_mround(number, multiple, expected):
     assert mround(number, multiple) == expected
+
+
+@pytest.mark.parametrize(
+    'number, number_chosen, expected', (
+        (8, 2, 28),
+        (10, 3, 120),
+        (5, 5, 1),
+        (5, 0, 1),
+        (0, 0, 1),
+        (5.9, 2.9, 10),
+        ('5', '2', 10),
+        (True, 1, 1),
+        (170, 170, 1),
+        (171, 171, 1),
+        (1029, 514, pytest.approx(1.4298206864989e+308)),
+        (1030, 515, NUM_ERROR),
+        (2 ** 31 - 2, 1, 2147483646),
+        (2 ** 31 - 2, 2 ** 30, NUM_ERROR),
+        (2 ** 31 - 1, 1, NUM_ERROR),
+        (3, 4, NUM_ERROR),
+        (3.9, 4, NUM_ERROR),
+        (3, -0.5, NUM_ERROR),
+        (-0.5, 0, NUM_ERROR),
+        ('x', 1, VALUE_ERROR),
+        (3, NA_ERROR, NA_ERROR),
+    )
+)
+def test_combin(number, number_chosen, expected):
+    assert combin(number, number_chosen) == expected
+
+
+@pytest.mark.parametrize(
+    'numerator, denominator, expected', (
+        (5, 2, 2),
+        (4.5, 3.1, 1),
+        (-10, 3, -3),
+        (-10, -3, 3),
+        (1.9, 0.5, 3),
+        (-0.5, 2, 0),
+        ('10', '3', 3),
+        (None, 2, 0),
+        (5, 0, DIV0),
+        (0, 0, DIV0),
+        (1E+300, 1E-300, NUM_ERROR),
+        (True, 1, VALUE_ERROR),
+        (5, True, VALUE_ERROR),
+        ('x', 2, VALUE_ERROR),
+        (5, 'x', VALUE_ERROR),
+        (NA_ERROR, 2, NA_ERROR),
+        (5, DIV0, DIV0),
+    )
+)
+def test_quotient(numerator, denominator, expected):
+    assert quotient(numerator, denominator) == expected
 
 
 @pytest.mark.parametrize(

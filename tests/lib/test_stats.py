@@ -52,6 +52,7 @@ from pycel.lib.stats import (
     norminv,
     normsdist,
     normsinv,
+    permut,
     slope,
     small,
     trend,
@@ -633,3 +634,32 @@ def test_maxifs_odd_args_len():
 
 def test_minifs_odd_args_len():
     assert minifs((1, 2), (1, 2)) == VALUE_ERROR
+
+
+@pytest.mark.parametrize(
+    'number, number_chosen, expected', (
+        (8, 2, 56),
+        (10, 3, 720),
+        (5, 5, 120),
+        (5, 0, 1),
+        (0, 0, 1),
+        (5.9, 2.9, 20),
+        ('5', '2', 20),
+        (True, 1, 1),
+        (170, 170, math.factorial(170)),
+        (171, 171, NUM_ERROR),
+        (1029, 514, NUM_ERROR),
+        (1030, 515, NUM_ERROR),
+        (2 ** 31 - 2, 1, 2147483646),
+        (2 ** 31 - 2, 2 ** 30, NUM_ERROR),
+        (2 ** 31 - 1, 1, NUM_ERROR),
+        (3, 4, NUM_ERROR),
+        (3.9, 4, NUM_ERROR),
+        (3, -0.5, NUM_ERROR),
+        (-0.5, 0, NUM_ERROR),
+        ('x', 1, VALUE_ERROR),
+        (3, NA_ERROR, NA_ERROR),
+    )
+)
+def test_permut(number, number_chosen, expected):
+    assert permut(number, number_chosen) == expected
