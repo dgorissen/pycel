@@ -140,6 +140,10 @@ def test_column(address, expected):
         ('D', 3, NA_ERROR, False),
         ('D', 3, 'X', -1),
         ((('D', 'A'),), 3, ((NA_ERROR, 'Z'), ), False),
+        ('B', 2.9, 2, False),
+        ('B', 4.9, 6, True),
+        ('B', 0.9, VALUE_ERROR, True),
+        ('B', 5.1, REF_ERROR, True),
     )
 )
 def test_hlookup(lkup, row_idx, result, approx):
@@ -207,6 +211,16 @@ class TestIndex:
             (test_data_all, None, None, test_data_all),
             (test_data_row, 2, 2, REF_ERROR),
             (test_data_col, 1, 3, REF_ERROR),
+
+            # fractions round down
+            (test_data_all, 2.9, 2, 3),
+            (test_data_all, 1, 1.5, 0),
+            (test_data_all, 2.9, 0.5, ((DIV0, 3),)),
+            (test_data_all, 3.1, 1, REF_ERROR),
+            (test_data_all, -0.5, 1, VALUE_ERROR),
+            (test_data_all, 1, -0.5, VALUE_ERROR),
+            (test_data_row, 2.9, None, 1),
+            (test_data_col, 1.9, None, 0),
 
             # no col given
             (test_data_all, -1, None, VALUE_ERROR),
@@ -584,6 +598,10 @@ def test_row(address, expected):
         ('D', 3, NA_ERROR, False),
         ('D', 3, 'X', -1),
         ((('D', 'A'),), 3, ((NA_ERROR, 'Z'),), False),
+        ('B', 2.9, 2, False),
+        ('B', 4.9, 6, True),
+        ('B', 0.9, VALUE_ERROR, True),
+        ('B', 5.1, REF_ERROR, True),
     )
 )
 def test_vlookup(lkup, col_idx, result, approx):
