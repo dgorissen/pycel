@@ -1140,8 +1140,8 @@ def build_wildcard_re(lookup_value):
     )
     compiled = re.compile(f'^{regex.lower()}$')
     # wildcard criteria only match text cells; other value types
-    # (numbers, booleans) do not match and must not be lowered
-    return lambda x: isinstance(x, str) and \
+    # (numbers, booleans, errors) do not match and must not be lowered
+    return lambda x: isinstance(x, str) and x not in ERROR_CODES and \
         compiled.match(x.lower()) is not None
 
 
@@ -1181,14 +1181,16 @@ def criteria_parser(criteria):
             if isinstance(serial_number, int):
                 value = str(serial_number)
 
-        if op == operator.eq:
+        if op == operator.eq and is_number(value):
+            return criteria_parser(value)
 
-            if is_number(value):
-                return criteria_parser(value)
-
-            check = build_wildcard_re(value)
-            if check is not None:
-                return check
+        if op in (operator.eq, operator.ne) and not is_number(value):
+            matches = build_wildcard_re(value)
+            if matches is not None:
+                if op == operator.eq:
+                    return matches
+                # "<>a*" takes every cell that "a*" does not, blank cells too
+                return lambda x: not matches(x)
 
         if is_number(value):
             value = coerce_to_number(value)

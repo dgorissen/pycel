@@ -1059,6 +1059,22 @@ def test_list_like(value, expected):
         ('?', '~?', False),
         ('~?', '~?', True),
 
+        # <> with a wildcard is the opposite of the wildcard
+        ('apple', '<>a*', False),
+        ('APPLE', '<>a*', False),
+        ('banana', '<>a*', True),
+        ('ab', '<>a?', False),
+        ('abc', '<>a?', True),
+        ('a*c', '<>a~*c*', False),
+        ('abc', '<>a~*c*', True),
+        ('', '<>*', False),
+        (None, '<>*', True),
+        (None, '<>a*', True),
+        (5, '<>*', True),
+        (True, '<>*', True),
+        (DIV0, '<>*', True),
+        (DIV0, '*', False),
+
         ('', '', True),
         (None, '', True),
         (1, '', False),

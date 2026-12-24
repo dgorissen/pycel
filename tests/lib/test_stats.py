@@ -604,6 +604,8 @@ def test_trend_shapes(Y, X, new_X, expected):
         (((2, True, False, 'a?c'),), 'a?d', 0),
         (((1.5, 'x*', 'yx'),), 'x*', 1),
         (((None, None, None),), 'a*', 0),
+        (((1, 'a', 'abc', None, 'xyz'),), '<>a*', 3),
+        (((1, 'a', 'abc', None, 'xyz'),), '<>*', 2),
     )
 )
 def test_countif_wildcard_mixed_types(rng, criteria, expected):
