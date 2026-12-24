@@ -928,12 +928,14 @@ def test_value(param, expected):
     'param, expected', (
         ('A', 1),
         ('BB', 2),
-        (3.0, 3),
+        (3.0, 1),
         (True, 4),
         (False, 5),
         (None, 0),
         (NA_ERROR, NA_ERROR),
         (DIV0, DIV0),
+        (0.00001, 7),
+        (0.1 + 0.2, 3),
     )
 )
 def test_len_(param, expected):
