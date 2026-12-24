@@ -15,6 +15,7 @@ import pycel.lib.date_time
 from pycel.excelcompiler import ExcelCompiler
 from pycel.excelutil import (
     DIV0,
+    ERROR_CODES,
     NA_ERROR,
     NUM_ERROR,
     VALUE_ERROR,
@@ -30,14 +31,18 @@ from pycel.lib.date_time import (
     days360,
     edate,
     eomonth,
+    hour,
     is_leap_year,
     isoweeknum,
     max_days_in_month,
     MICROSECOND,
+    minute,
+    month,
     networkdays,
     normalize_year,
     now,
     SECOND,
+    second,
     time_from_serialnumber,
     time_from_serialnumber_with_microseconds,
     timevalue,
@@ -45,6 +50,7 @@ from pycel.lib.date_time import (
     weekday,
     weeknum,
     workday,
+    year,
     yearfrac,
 )
 from pycel.lib.function_helpers import load_to_test_module
@@ -752,6 +758,7 @@ def test_networkdays_counts_weekdays(start_date, end_date):
         (-1, 3, None, NUM_ERROR),
         (2, -10, None, NUM_ERROR),
         (DATE_MAX_INT - 1, 1, None, NUM_ERROR),
+        (1, 1E+20, None, NUM_ERROR),
         ('x', 3, None, VALUE_ERROR),
         (39082, 'x', None, VALUE_ERROR),
         (39082, 3, 'x', VALUE_ERROR),
@@ -840,6 +847,29 @@ def test_isoweeknum_matches_python(year):
         serial_number = (a_date - DATE_ZERO.date()).days
         assert isoweeknum(serial_number) == a_date.isocalendar()[1]
         assert weeknum(serial_number, 21) == a_date.isocalendar()[1]
+
+
+@pytest.mark.parametrize(
+    'function', (
+        pycel.lib.date_time.day, hour, isoweeknum, minute, month, second,
+        weekday, weeknum, year,
+        lambda serial: days(serial, 1),
+        lambda serial: days(1, serial),
+        lambda serial: days360(serial, 1),
+        lambda serial: days360(1, serial),
+        lambda serial: edate(serial, -1),
+        lambda serial: eomonth(serial, -1),
+        lambda serial: networkdays(1, serial),
+        lambda serial: networkdays(serial, 1),
+        lambda serial: networkdays(1, 2, serial),
+        lambda serial: workday(serial, -1),
+        lambda serial: workday(1, 2, serial),
+    )
+)
+def test_dates_end_with_9999(function):
+    assert function(DATE_MAX_INT - 1) not in ERROR_CODES
+    assert function(DATE_MAX_INT) == NUM_ERROR
+    assert function(1E+20) == NUM_ERROR
 
 
 def test_with_spreadsheet(fixture_xls_copy):

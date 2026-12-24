@@ -89,6 +89,9 @@ Fixed
 * Fixed MATCH() to ignore empty cells in the lookup array, which corrupted the
   binary search for match_type 1 (#148)
 * Fixed validate_serialized() printing the same value twice in mismatch reports
+* Fixed the date functions to return #NUM! for dates after 9999-12-31, instead of
+  a number or an exception, and WORKDAY() to stop there instead of hanging
+  (WORKDAY(1,1E+20) is #NUM!)
 * Fixed EDATE() month-end clamping, and fractional months and out-of-range results in EDATE() and EOMONTH()
 * Fixed NPV() to return #DIV/0! for a rate of -1
 * Fixed NPV() to ignore text in a range or array, including text that looks
