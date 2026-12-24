@@ -43,6 +43,7 @@ Fixed
 
 * Fixed XOR() to return TRUE or FALSE instead of 1 or 0 (=XOR(TRUE,FALSE)&"" is "TRUE")
 * Fixed SUMPRODUCT() for scalar case (thanks @igheorghita)
+* Fixed ISOWEEKNUM() and WEEKNUM(,21) to return 52 for the serial numbers 0 and 1
 * Fixed TRIM() to strip leading and trailing spaces
 * Fixed small and large numbers joined to text or passed to a text function to
   be written as Excel does (=0.00001&"" is "0.00001", =1E+20&"" is "1E+20")

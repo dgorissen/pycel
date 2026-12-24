@@ -608,6 +608,9 @@ def _iso_week_number(serial_number):
     # an ISO week belongs to the year that has its Thursday;
     # serial number 2 is a Monday
     thursday = serial_number - (serial_number - 2) % 7 + 3
+    if thursday < 1:
+        # serial numbers 0 and 1 are in the last week of 1899
+        return 52
     jan_1 = date(date_from_int(thursday)[0], 1, 1)
     return (thursday - jan_1) // 7 + 1
 
