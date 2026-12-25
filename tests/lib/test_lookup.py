@@ -9,6 +9,7 @@
 
 import numpy as np
 import pytest
+from openpyxl import Workbook
 
 import pycel.lib
 from pycel.excelcompiler import ExcelCompiler
@@ -636,3 +637,65 @@ def test_match_empty_cells_in_array(
     lookup_col = tuple((i, ) for i in lookup_array)
     assert match(lookup_value, lookup_row, match_type) == expected
     assert match(lookup_value, lookup_col, match_type) == expected
+
+
+@pytest.mark.parametrize(
+    'lookup_value, lookup_array, expected', (
+        # the last 1 in the arrays that =LOOKUP(2,1/(range=value),...) builds
+        (2, [DIV0, DIV0, 1, DIV0, DIV0, DIV0, DIV0, 1, DIV0, DIV0, DIV0, DIV0], 8),
+        (2, [1, DIV0, DIV0, DIV0, DIV0, DIV0, DIV0, 1], 8),
+        (2, [DIV0, DIV0, DIV0, 1], 4),
+        (2, [1, DIV0, DIV0, DIV0], 1),
+        (2, [DIV0, DIV0, DIV0], NA_ERROR),
+
+        # the last number in a range with text
+        (1E+306, [5, 'n/a', 7, 'x', 'y', 'z', 9, 'end'], 7),
+        (1E+306, ['a', True, 3, None, 'b', False, 4, 'c', None], 7),
+        (1E+306, ['a', 'b'], NA_ERROR),
+
+        # numbers in order, with text and errors between them
+        (1, ['Rate', 'x', 1, 2, 3, 4], 3),
+        (2, [1, 'a', 2, 'b', 3, NA_ERROR, 4], 3),
+        (2.5, [1, 'a', 2, 'b', 3, NA_ERROR, 4], 3),
+        (0, [1, 'a', 2, 'b', 3, NA_ERROR, 4], NA_ERROR),
+
+        # text and logicals
+        ('b', ['a', 1, True, 'b', DIV0, True, 'c'], 4),
+        ('zz', ['a', True, True, True, 'b', 1], 5),
+        (True, [False, DIV0, 'a', DIV0, True, 1], 5),
+    )
+)
+def test_match_other_types_in_array(lookup_value, lookup_array, expected):
+    assert _match(lookup_value, tuple(lookup_array), 1) == expected
+
+    lookup_row = (tuple(lookup_array), )
+    lookup_col = tuple((i, ) for i in lookup_array)
+    assert match(lookup_value, lookup_row) == expected
+    assert match(lookup_value, lookup_col) == expected
+
+    value = expected if expected == NA_ERROR else lookup_array[expected - 1]
+    assert lookup(lookup_value, lookup_row) == value
+    assert lookup(lookup_value, lookup_col) == value
+    assert vlookup(lookup_value, lookup_col, 1) == value
+    assert hlookup(lookup_value, lookup_row, 1) == value
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        ('=LOOKUP(2,1/(A1:A8="ann"),B1:B8)', 40),
+        ('=LOOKUP(2,1/(A1:A8="dan"),B1:B8)', 80),
+        ('=LOOKUP(2,1/(A1:A8="zoe"),B1:B8)', NA_ERROR),
+        ('=LOOKUP(1E+306,C1:C8)', 9),
+        ('=MATCH(1E+306,C1:C8)', 7),
+    )
+)
+def test_last_match_formulas(formula, expected):
+    wb = Workbook()
+    ws = wb.active
+    for row_data in zip(
+            ('ann', 'bob', 'cat', 'ann', 'bob', 'eve', 'cat', 'dan'),
+            range(10, 90, 10),
+            (5, 'n/a', 7, 'x', 'y', 'z', 9, 'end')):
+        ws.append(row_data)
+    ws['D1'] = formula
+    assert ExcelCompiler(excel=wb).evaluate('Sheet!D1') == expected

@@ -28,6 +28,7 @@ from pycel.excelutil import (
     MAX_ROW,
     NA_ERROR,
     REF_ERROR,
+    type_cmp_value,
     VALUE_ERROR,
 )
 from pycel.lib.function_helpers import (
@@ -92,27 +93,22 @@ def _match(lookup_value, lookup_array, match_type=1):
     lookup_value = ExcelCmp(lookup_value)
 
     if match_type == 1:
-        # Excel ignores empty cells in the lookup array. Empty cells cannot
-        # be ordered with the other values, so leaving them in place corrupts
-        # the binary search (a blank in the middle of the array made the
-        # search land past the correct match and return a wrong position)
+        # Excel ignores empty cells and values of another type than the lookup
+        # value, such as the errors in =LOOKUP(2,1/(A1:A8="x"),B1:B8). They
+        # cannot be ordered with the other values, so leaving them in place
+        # corrupts the binary search
         positions = tuple(
             i for i, value in enumerate(lookup_array, 1)
-            if value is not None)
-        values = tuple(
-            value for value in lookup_array if value is not None)
+            if value is not None and
+            type_cmp_value(value)[0] == lookup_value.cmp_type)
+        values = tuple(lookup_array[i - 1] for i in positions)
 
-        if positions:
-            # Use a binary search to speed it up.  Excel seems to do this
-            # as it would explain the results seen when doing out of order
-            # searches.
-            result = bisect_right(values, lookup_value)
-            while result and lookup_value.cmp_type != ExcelCmp(
-                    values[result - 1]).cmp_type:
-                result -= 1
-
-            if result:
-                return positions[result - 1]
+        # Use a binary search to speed it up.  Excel seems to do this
+        # as it would explain the results seen when doing out of order
+        # searches.
+        result = bisect_right(values, lookup_value)
+        if result:
+            return positions[result - 1]
 
         return NA_ERROR
 
