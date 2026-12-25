@@ -8,6 +8,7 @@
 #   https://www.gnu.org/licenses/gpl-3.0.en.html
 
 import copy
+import itertools as it
 import json
 import math
 import os
@@ -18,7 +19,7 @@ from unittest import mock
 
 import numpy as np
 import pytest
-from openpyxl import Workbook
+from openpyxl import load_workbook, Workbook
 from openpyxl.workbook.defined_name import DefinedName
 from ruamel.yaml import YAML
 
@@ -1142,6 +1143,28 @@ def test_circular_order_random(fixture_xls_copy):
             output_addrs=addrs,
         )
         assert (failed_cells, addrs) == ({}, addrs)
+
+
+@pytest.mark.parametrize('order', tuple(it.permutations(('A3', 'A4', 'A5'))))
+def test_cycles_without_saved_values(order):
+    """A workbook with iterative calculation on, but no results for its formulas"""
+    wb = Workbook()
+    wb.calculation.iterate = True
+    ws = wb.active
+    ws['A1'], ws['A2'] = 10, 20
+    ws['A3'], ws['A4'], ws['A5'] = '=A1*2', '=SUM(A1:A2)', '=SUM(A3:A4)'
+
+    excel_compiler = ExcelCompiler(excel=wb)
+    expected = {'A3': 20, 'A4': 30, 'A5': 50}
+    assert {addr: excel_compiler.evaluate(f'Sheet!{addr}') for addr in order} == expected
+
+
+def test_circular_without_saved_values(fixture_xls_copy):
+    from_file = ExcelCompiler(fixture_xls_copy('circular.xlsx'))
+    from_workbook = ExcelCompiler(excel=load_workbook(fixture_xls_copy('circular.xlsx')))
+
+    for addr in from_file.formula_cells():
+        assert from_workbook.evaluate(addr) == from_file.evaluate(addr)
 
 
 def test_evaluate_after_range_eval_error():

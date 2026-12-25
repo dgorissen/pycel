@@ -1161,6 +1161,9 @@ class _CycleCell(_Cell):
         self._prev_value = None
         self.wip = False
         super().__init__(*args, **kwargs)
+        if self.formula and self._value is None:
+            # the workbook has no saved result for this formula, calculate it
+            iterative_eval_tracker.not_calced(self)
 
     @property
     def value(self):
