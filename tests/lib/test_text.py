@@ -496,6 +496,27 @@ def test_substitute(text, old_text, new_text, instance_num, expected):
         (0.038735, '0.0%%', '387.4%%'),
         (1.005 * 100, '0', '101'),
         (0.1 + 0.2, '0.00000000000000000', '0.30000000000000000'),
+
+        # General
+        (1.5, 'General', '1.5'),
+        (-3, 'general', '-3'),
+        (0, 'GENERAL', '0'),
+        (1234567, 'General', '1234567'),
+        (123456789012, 'General', '1.23457E+11'),
+        (True, 'General', 'TRUE'),
+        ('abc', 'General', 'abc'),
+        (-2.5, 'General\" kg\"', '-2.5 kg'),
+        (-2.5, '\"n=\"General', '-n=2.5'),
+        (-2.5, 'General;(General);\"zero\"', '(2.5)'),
+        (0, 'General;(General);\"zero\"', 'zero'),
+        (-2.5, '0.00;General', '2.5'),
+        (-2.5, '[Red]General', '-2.5'),
+        (-2.5, 'General%', '-2.5%'),
+        (-2.5, 'General,', '-2.5,'),
+        ('abc', 'General;General;General;\"t\"@', 'tabc'),
+        (1, 'General0', VALUE_ERROR),
+        (1, 'General General', VALUE_ERROR),
+        (1, 'General@', VALUE_ERROR),
         ('0.244740088392962', '0.00%', '24.47%'),
         ('0.244740088392962', '0#,#%%%%%%%', '24,474,008,839,296%%%%%%%'),
 
@@ -913,12 +934,14 @@ def test_value(param, expected):
     'param, expected', (
         ('A', 1),
         ('BB', 2),
-        (3.0, 3),
+        (3.0, 1),
         (True, 4),
         (False, 5),
         (None, 0),
         (NA_ERROR, NA_ERROR),
         (DIV0, DIV0),
+        (0.00001, 7),
+        (0.1 + 0.2, 3),
     )
 )
 def test_len_(param, expected):

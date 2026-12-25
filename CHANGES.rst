@@ -43,7 +43,10 @@ Fixed
 
 * Fixed XOR() to return TRUE or FALSE instead of 1 or 0 (=XOR(TRUE,FALSE)&"" is "TRUE")
 * Fixed SUMPRODUCT() for scalar case (thanks @igheorghita)
+* Fixed ISOWEEKNUM() and WEEKNUM(,21) to return 52 for the serial numbers 0 and 1
 * Fixed TRIM() to strip leading and trailing spaces
+* Fixed small and large numbers joined to text or passed to a text function to
+  be written as Excel does (=0.00001&"" is "0.00001", =1E+20&"" is "1E+20")
 * Fixed ExcelCompiler.value_tree_str() to apply its ``indent`` argument, which was ignored
 * Fixed TEXT() to round .5 ties away from zero, as Excel does (TEXT(2.5,"0") is "3")
 * Fixed TEXT() to round to 15 significant digits first, as Excel does, so that
@@ -59,6 +62,8 @@ Fixed
   and to return #VALUE! for a format with more than four sections
 * Fixed TEXT() to leave out a color such as ``[Red]`` or ``[Color10]`` instead of
   returning #VALUE! (TEXT(-1234.5,"#,##0.00;[Red]-#,##0.00") is "-1,234.50")
+* Fixed TEXT() to read ``General`` as a number format instead of as date codes and
+  letters (TEXT(1.5,"General") is "1.5", TEXT(-2,"General;(General)") is "(2)")
 * Fixed TEXT() to show numbers in scientific notation such as ``0.00E+00`` or
   ``##0.0E+0`` instead of returning #VALUE! (TEXT(12345.678,"0.00E+00") is "1.23E+04")
 * Fixed TEXT() day names (``ddd``, ``dddd``) before 1900-03-01 to match Excel and
@@ -76,6 +81,8 @@ Fixed
 * Fixed FIND() to return #VALUE! for start_num out of range, and to truncate fractional start_num
 * Fixed COUNTIF()/COUNTIFS() wildcard criteria to only match text cells instead
   of raising AttributeError on numeric or boolean cells (#160)
+* Fixed ``<>`` criteria with a wildcard, such as "<>a*", in COUNTIF(), SUMIFS() and
+  the other criteria functions, which took the wildcard as a plain character
 * Fixed SUMIFS()/AVERAGEIFS()/COUNTIFS()/MAXIFS()/MINIFS() to return #VALUE!
   for unpaired or missing criteria arguments instead of raising AssertionError
   (which is stripped under ``python -O``)
@@ -87,7 +94,12 @@ Fixed
   match a date written as text in the criteria, such as ">=3/15/2024"
 * Fixed MATCH() to ignore empty cells in the lookup array, which corrupted the
   binary search for match_type 1 (#148)
+* Fixed INDEX(), VLOOKUP() and HLOOKUP() to round a fractional row or column number
+  down, as Excel does, instead of raising TypeError (=INDEX(A1:A8,5/2))
 * Fixed validate_serialized() printing the same value twice in mismatch reports
+* Fixed the date functions to return #NUM! for dates after 9999-12-31, instead of
+  a number or an exception, and WORKDAY() to stop there instead of hanging
+  (WORKDAY(1,1E+20) is #NUM!)
 * Fixed EDATE() month-end clamping, and fractional months and out-of-range results in EDATE() and EOMONTH()
 * Fixed NPV() to return #DIV/0! for a rate of -1
 * Fixed NPV() to ignore text in a range or array, including text that looks
@@ -168,6 +180,7 @@ Added
 -----
 
 * Added CHOOSE() function
+* Added COMBIN(), PERMUT() and QUOTIENT() functions
 * Added FORECAST() function
 * Added INTERCEPT() function
 * Added IFNA() function

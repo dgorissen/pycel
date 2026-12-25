@@ -13,6 +13,7 @@ import math
 import operator
 import re
 import threading
+from decimal import Context, Decimal, ROUND_HALF_UP
 
 import numpy as np
 from openpyxl.formula.tokenizer import Tokenizer
@@ -1051,9 +1052,21 @@ def coerce_to_number(value, convert_all=False):
 def number_to_string(value):
     """A number as Excel writes it into text: rounded to 15 significant digits"""
     value = coerce_to_number(value)
-    if isinstance(value, float) and math.isfinite(value):
-        value = coerce_to_number(float('%.15g' % value))
-    return str(value)
+    if not (isinstance(value, (int, float)) and math.isfinite(value)):
+        return str(value)
+
+    # Excel writes the number out in full if that takes 20 characters or less
+    text = '%.15G' % value
+    rounded = Decimal(text)
+    full_text = '{:f}'.format(rounded)
+    if len(full_text.lstrip('-')) <= 20:
+        return full_text
+
+    if abs(rounded.adjusted()) >= 99:
+        # Excel shows one digit less for exponents from 99
+        context = Context(prec=14, rounding=ROUND_HALF_UP)
+        text = '{:E}'.format(context.create_decimal(rounded).normalize())
+    return text
 
 
 def coerce_to_string(value):
@@ -1127,8 +1140,8 @@ def build_wildcard_re(lookup_value):
     )
     compiled = re.compile(f'^{regex.lower()}$')
     # wildcard criteria only match text cells; other value types
-    # (numbers, booleans) do not match and must not be lowered
-    return lambda x: isinstance(x, str) and \
+    # (numbers, booleans, errors) do not match and must not be lowered
+    return lambda x: isinstance(x, str) and x not in ERROR_CODES and \
         compiled.match(x.lower()) is not None
 
 
@@ -1168,14 +1181,16 @@ def criteria_parser(criteria):
             if isinstance(serial_number, int):
                 value = str(serial_number)
 
-        if op == operator.eq:
+        if op == operator.eq and is_number(value):
+            return criteria_parser(value)
 
-            if is_number(value):
-                return criteria_parser(value)
-
-            check = build_wildcard_re(value)
-            if check is not None:
-                return check
+        if op in (operator.eq, operator.ne) and not is_number(value):
+            matches = build_wildcard_re(value)
+            if matches is not None:
+                if op == operator.eq:
+                    return matches
+                # "<>a*" takes every cell that "a*" does not, blank cells too
+                return lambda x: not matches(x)
 
         if is_number(value):
             value = coerce_to_number(value)
