@@ -48,7 +48,10 @@ Fixed
 * Fixed small and large numbers joined to text or passed to a text function to
   be written as Excel does (=0.00001&"" is "0.00001", =1E+20&"" is "1E+20")
 * Fixed ExcelCompiler.value_tree_str() to apply its ``indent`` argument, which was ignored
-* Fixed TEXT() to round .5 ties away from zero, as Excel does (TEXT(2.5,"0") is "3")* Fixed TEXT() raising IndexError for a number when the format only has a text
+* Fixed TEXT() to round .5 ties away from zero, as Excel does (TEXT(2.5,"0") is "3")
+* Fixed TEXT() to round to 15 significant digits first, as Excel does, so that
+  float noise no longer hides a tie (TEXT(0.285,"0%") is "29%")
+* Fixed TEXT() raising IndexError for a number when the format only has a text
   section (TEXT(1.5,"@")); the number is shown as General, as Excel does
 * Fixed TEXT() to show a space for an unused ``?`` digit placeholder, and for the
   thousands separator in front of it, instead of a zero (TEXT(1.5,"0.0?") is "1.5 ")
