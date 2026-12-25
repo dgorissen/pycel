@@ -107,6 +107,8 @@ Fixed
 * Fixed YEARFRAC() basis 1 for a span of exactly one year that includes
   29 Feb, which returned 1.00137 instead of 1 (#224)
 * Fixed NOT() to work element-wise on ranges and arrays
+* Fixed IF() to return FALSE instead of 0 when the condition is false and there is
+  no third argument (=IF(1>5,"big")&"" is "FALSE")
 * Fixed RIGHT() to return an empty string for num_chars between 0 and 1
 * Fixed FACT() and FACTDOUBLE() to return #NUM! when the result overflows a
   double, and FACTDOUBLE() to stop wrapping around in int64 from 34
