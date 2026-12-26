@@ -394,6 +394,9 @@ class OperandNode(ASTNode):
             # keeps the emitted Python literal open and the rest of the
             # formula becomes Python source (issue #201).
             value = value.replace('\\', '\\\\').replace('""', r'\"')
+            # an Excel string can hold line breaks, which a Python literal
+            # can not hold unescaped
+            value = value.replace('\n', r'\n').replace('\r', r'\r')
             return f'"{value}"'
 
         else:
