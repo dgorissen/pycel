@@ -43,6 +43,8 @@ Fixed
 
 * Fixed XOR() to return TRUE or FALSE instead of 1 or 0 (=XOR(TRUE,FALSE)&"" is "TRUE")
 * Fixed SUMPRODUCT() for scalar case (thanks @igheorghita)
+* Fixed formulas evaluating to None, and sums over them to 0, in a workbook with iterative
+  calculation on and no saved results, such as one passed as ``ExcelCompiler(excel=workbook)``
 * Fixed ISOWEEKNUM() and WEEKNUM(,21) to return 52 for the serial numbers 0 and 1
 * Fixed TRIM() to strip leading and trailing spaces
 * Fixed small and large numbers joined to text or passed to a text function to
