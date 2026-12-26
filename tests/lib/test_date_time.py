@@ -362,6 +362,13 @@ def test_eomonth(start_date, months, expected):
     assert eomonth(start_date, months) == expected
 
 
+def test_edate_eomonth_text_date():
+    # Excel parses date text for EDATE/EOMONTH, like other date functions
+    assert edate('1/1/2024', 1) == 45323
+    assert eomonth('1/1/2024', 0) == 45322
+    assert edate('2024-01-01', 1) == 45323
+
+
 def test_today_now():
     before = dt.date.today()
     a_today = today()
