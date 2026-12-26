@@ -12,6 +12,7 @@ import pickle
 import threading
 from collections import namedtuple
 
+import numpy as np
 import pytest
 from openpyxl.utils import quote_sheetname
 
@@ -23,6 +24,7 @@ from pycel.excelutil import (
     build_operator_operand_fixup,
     coerce_to_number,
     coerce_to_string,
+    counted_logical,
     criteria_parser,
     EMPTY,
     ExcelCmp,
@@ -38,6 +40,7 @@ from pycel.excelutil import (
     list_like,
     MAX_COL,
     MAX_ROW,
+    NA_ERROR,
     NULL_ERROR,
     NUM_ERROR,
     OPERATORS,
@@ -707,6 +710,31 @@ def test_coerce_to_number(value, expected, expected_type, convert_all):
 )
 def test_coerce_to_string(value, expected):
     assert coerce_to_string(value) == expected
+
+
+@pytest.mark.parametrize(
+    'value, expected', (
+        (True, 1),
+        (False, 0),
+        (np.True_, 1),
+        (np.False_, 0),
+
+        # anything else is left as it is
+        (0, 0),
+        (5, 5),
+        (-1.5, -1.5),
+        ('x', 'x'),
+        ('TRUE', 'TRUE'),
+        (None, None),
+        (NA_ERROR, NA_ERROR),
+        (((True, False),), ((True, False),)),
+        ((False,), (False,)),
+    )
+)
+def test_counted_logical(value, expected):
+    result = counted_logical(value)
+    assert result == expected
+    assert type(result) is type(expected)
 
 
 def test_in_array_formula_context():

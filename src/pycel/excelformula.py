@@ -24,6 +24,7 @@ from pycel.excelutil import (
     AddressRange,
     build_operator_operand_fixup,
     coerce_to_number,
+    counted_logical,
     EMPTY,
     ERROR_CODES,
     in_array_formula_context,
@@ -66,6 +67,26 @@ SAFE_FORMULA_BUILTINS = {
 
 
 ADDR_FUNCS_NAMES = '_R_', '_C_', '_REF_'
+
+# Excel counts a logical value which is an argument of these functions
+# (=MAX(FALSE,-5) is 0), but ignores one that comes from a cell or a range
+# (=MAX(A1,-5) is -5 when A1 is FALSE).  By the time the function is called
+# a single cell reference and a typed value look the same, so the
+# arguments which are not references are marked when the code is compiled.
+LOGICAL_ARG_FUNCS = frozenset((
+    'average', 'count', 'large', 'max_', 'min_', 'npv', 'small', 'sum_',
+))
+
+# functions which return a reference, not a value
+REFERENCE_FUNCS = frozenset(ADDR_FUNCS_NAMES + (
+    'choose', 'index', 'indirect', 'offset',
+))
+
+# functions which pass on one of their arguments, so can return a reference
+# (checked in Excel: with A1 FALSE, =MAX(IFS(TRUE,A1),-5) and
+# =MAX(SWITCH(1,1,A1),-5) are -5, but IFERROR() and IFNA() return a value,
+# so =MAX(IFERROR(A1,0),-5) and =MAX(IFNA(A1,0),-5) are 0)
+PASS_THROUGH_FUNCS = frozenset(('ifs', 'switch'))
 
 
 class FormulaParserError(PyCelException):
@@ -942,6 +963,7 @@ class ExcelFormula:
             name_space['_R_'] = evaluate_range
             name_space['_REF_'] = AddressRange.create
             name_space['pi'] = math.pi
+            name_space['excel_counted_logical'] = counted_logical
 
             # function to fixup the operands
             name_space['excel_operator_operand_fixup'] = \
@@ -1078,6 +1100,43 @@ class ExcelFormula:
                     lineno=node.lineno,
                     col_offset=node.col_offset,
                 )
+
+            def visit_Call(self, node):
+                """ count a logical argument, if Excel does """
+                node = ast.NodeTransformer.generic_visit(self, node)
+                if (isinstance(node.func, ast.Name) and
+                        node.func.id in LOGICAL_ARG_FUNCS):
+                    node.args = [self.counted_logical_arg(arg) for arg in node.args]
+                return node
+
+            def counted_logical_arg(self, arg):
+                """ mark an argument whose logical value Excel would count """
+                if isinstance(arg, ast.Constant):
+                    # a typed TRUE or FALSE
+                    if isinstance(arg.value, bool):
+                        return ast.Constant(value=int(arg.value))
+                elif isinstance(arg, ast.Call) and not self.may_be_reference(arg):
+                    # a computed value, such as IF(A1>5,1) or ISBLANK(A1)
+                    return ast.Call(
+                        func=ast.Name(id='excel_counted_logical', ctx=ast.Load()),
+                        args=[arg],
+                        keywords=[],
+                    )
+                return arg
+
+            def may_be_reference(self, node):
+                """ a reference (or a function that can return one) keeps its logicals """
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
+                    return False
+                name = node.func.id
+                if name in REFERENCE_FUNCS:
+                    return True
+                elif name == 'if_':
+                    # the test is a value, either result can be a reference
+                    return any(self.may_be_reference(a) for a in node.args[1:])
+                elif name in PASS_THROUGH_FUNCS:
+                    return any(self.may_be_reference(a) for a in node.args)
+                return False
 
             def is_addr_and(self, node):
                 # reference intersection does not get fixup

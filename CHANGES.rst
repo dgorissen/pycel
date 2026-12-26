@@ -114,6 +114,10 @@ Fixed
 * Fixed NOT() to work element-wise on ranges and arrays
 * Fixed IF() to return FALSE instead of 0 when the condition is false and there is
   no third argument (=IF(1>5,"big")&"" is "FALSE")
+* Fixed SUM(), MAX(), MIN(), AVERAGE(), COUNT(), NPV(), LARGE() and SMALL() to count a
+  TRUE or FALSE that is typed or computed as an argument, as Excel does (=MAX(FALSE,-5)
+  is 0, and so is =MAX(IF(A1>5,1),-5) when A1 is 1). A logical that comes from a cell
+  or a range is still ignored (=MAX(A1,-5) is -5 when A1 is FALSE)
 * Fixed RIGHT() to return an empty string for num_chars between 0 and 1
 * Fixed FACT() and FACTDOUBLE() to return #NUM! when the result overflows a
   double, and FACTDOUBLE() to stop wrapping around in int64 from 34
