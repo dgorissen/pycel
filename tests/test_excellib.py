@@ -9,7 +9,9 @@
 
 import math
 
+import numpy as np
 import pytest
+from openpyxl import Workbook
 
 import pycel.excellib
 from pycel.excelcompiler import ExcelCompiler
@@ -704,6 +706,30 @@ def test_sumproduct(args, result):
 
 
 @pytest.mark.parametrize(
+    'formula, expected', (
+        ('=C1', 80),
+        ('=SUM(C1:C2)', 85),
+        ('=AVERAGE(C1:C2)', 42.5),
+        ('=MAX(C1:C2)', 80),
+        ('=COUNT(C1:C2)', 2),
+        ('=SUMIF(C1:C2,">0")', 85),
+        ('=ISNUMBER(C1)', True),
+        ('=ROUND(SUMPRODUCT(A1:A2,D1:D2),1)', 20.4),
+        ('=ROUND(SLOPE(D1:D2,A1:A2),3)', 0.027),
+    )
+)
+def test_sumproduct_result_in_formulas(formula, expected):
+    """The result is a number to other functions, and not a numpy scalar"""
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'], ws['B1'], ws['D1'] = 10, 2, 0.5
+    ws['A2'], ws['B2'], ws['D2'] = 20, 3, 0.77
+    ws['C1'], ws['C2'] = '=SUMPRODUCT(A1:A2,B1:B2)', 5
+    ws['E1'] = formula
+    assert ExcelCompiler(excel=wb).evaluate('Sheet!E1') == expected
+
+
+@pytest.mark.parametrize(
     'number, num_digits, result', (
         (2.5, -1, 0),
         (2.5, 0, 2),
@@ -815,6 +841,8 @@ def test_round_(result, digits):
         (1500, -3, 2000),
         (24.9, -1, 20),
         (2.5E+1, -1, 30),
+        (np.float64(2.675), 2, 2.68),
+        (12345678901234565, -1, 12345678901234570),
     )
 )
 def test_round_2(number, digits, result):

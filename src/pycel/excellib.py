@@ -438,6 +438,9 @@ def round_(number, num_digits=0):
 
 def _round(number, num_digits, rounding):
     num_digits = int(num_digits)
+    if isinstance(number, np.generic):
+        # the repr of a numpy 2 float, from SLOPE() etc., is not a number
+        number = number.item()
     value = Decimal(repr(number))
     if -value.as_tuple().exponent <= num_digits:
         # no digits past num_digits, and quantize() would need more
@@ -552,8 +555,9 @@ def sumproduct(*args):
         x if isinstance(x, (float, int)) and not isinstance(x, bool) else 0
         for x in flatten(arg)) for arg in args))
 
-    # return the sum product
-    return np.sum(np.prod(values, axis=0))
+    # return the sum product as a Python number: a numpy integer is not an int,
+    # so SUM(), ISNUMBER(), etc. would not take the result as a number
+    return sum(np.prod(values, axis=0).tolist())
 
 
 @excel_math_func
