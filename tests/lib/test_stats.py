@@ -42,6 +42,7 @@ from pycel.lib.stats import (
     linest,
     max_,
     maxifs,
+    median,
     min_,
     minifs,
     norm_dist,
@@ -55,7 +56,15 @@ from pycel.lib.stats import (
     permut,
     slope,
     small,
+    stdev,
+    stdev_p,
+    stdev_s,
+    stdevp,
     trend,
+    var,
+    var_p,
+    var_s,
+    varp,
 )
 
 # dynamic load the lib functions from excellib and apply metadata
@@ -665,3 +674,53 @@ def test_minifs_odd_args_len():
 )
 def test_permut(number, number_chosen, expected):
     assert permut(number, number_chosen) == expected
+
+
+@pytest.mark.parametrize(
+    'data, expected', (
+        ((1, 2, 3, 4, 5), 3),
+        ((1, 2, 3, 4, 5, 6), 3.5),
+        ((3, -1, 10), 3),
+        ((7,), 7),
+        ((((1, ), (None, ), ('x', ), ('9', ), (True, ), (4, )),), 2.5),
+        ((), NUM_ERROR),
+        ((((None, 'x', True), ),), NUM_ERROR),
+        ((((2, DIV0), ),), DIV0),
+        ((NA_ERROR, 1), NA_ERROR),
+    )
+)
+def test_median(data, expected):
+    assert median(*data) == expected
+
+
+# the example of the Excel documentation for these functions
+STRENGTHS = 1345, 1301, 1368, 1322, 1310, 1370, 1318, 1350, 1303, 1299
+
+
+@pytest.mark.parametrize(
+    'data, sample, population', (
+        (STRENGTHS, 754.2666667, 678.84),
+        (tuple((x, ) for x in STRENGTHS), 754.2666667, 678.84),
+        (((2, None, 'x', '9', True, 4), ), 2, 1),
+        ((0.1, 0.1, 0.1), 0, 0),
+        ((1E+9 + 4, 1E+9 + 7, 1E+9 + 13, 1E+9 + 16), 30, 22.5),
+        ((5, ), DIV0, 0),
+        ((), DIV0, DIV0),
+        ((None, 'x', True), DIV0, DIV0),
+        ((1E+200, -1E+200), NUM_ERROR, NUM_ERROR),
+        ((2, DIV0), DIV0, DIV0),
+        ((NA_ERROR, 1), NA_ERROR, NA_ERROR),
+    )
+)
+def test_variance(data, sample, population):
+    def root(value):
+        return value if value in ERROR_CODES else math.sqrt(value)
+
+    for function in (var, var_s):
+        assert function(data) == pytest.approx(sample)
+    for function in (var_p, varp):
+        assert function(data) == pytest.approx(population)
+    for function in (stdev, stdev_s):
+        assert function(data) == pytest.approx(root(sample))
+    for function in (stdev_p, stdevp):
+        assert function(data) == pytest.approx(root(population))

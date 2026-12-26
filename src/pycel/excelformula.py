@@ -74,7 +74,9 @@ ADDR_FUNCS_NAMES = '_R_', '_C_', '_REF_'
 # a single cell reference and a typed value look the same, so the
 # arguments which are not references are marked when the code is compiled.
 LOGICAL_ARG_FUNCS = frozenset((
-    'average', 'count', 'large', 'max_', 'min_', 'npv', 'small', 'sum_',
+    'average', 'count', 'large', 'max_', 'median', 'min_', 'npv', 'small',
+    'stdev', 'stdev_p', 'stdev_s', 'stdevp', 'sum_', 'var', 'var_p', 'var_s',
+    'varp',
 ))
 
 # functions which return a reference, not a value
