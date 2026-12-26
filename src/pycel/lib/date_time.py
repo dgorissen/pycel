@@ -573,12 +573,12 @@ def eomonth(start_date, months):
 def months_inc(start_date, months, eomonth=False):
     if isinstance(start_date, bool) or isinstance(months, bool):
         return VALUE_ERROR
-    start_date = coerce_to_number(start_date, convert_all=True)
+    start_date = _date_serial(start_date)
+    if start_date in ERROR_CODES:
+        return start_date
     months = coerce_to_number(months, convert_all=True)
-    if isinstance(start_date, str) or isinstance(months, str):
+    if isinstance(months, str):
         return VALUE_ERROR
-    if not _is_serial_number(start_date):
-        return NUM_ERROR
     y, m, d = date_from_int(start_date)
     # Excel truncates fractional months
     y, m = divmod(y * 12 + m - 1 + int(months), 12)
