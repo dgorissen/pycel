@@ -9,6 +9,7 @@
 
 import pytest
 from openpyxl import Workbook
+from openpyxl.worksheet.formula import ArrayFormula
 
 import pycel.lib.logical
 from pycel.excelcompiler import ExcelCompiler
@@ -158,6 +159,44 @@ def test_ifna(test_value, na_value, expected):
 )
 def test_if_(test_value, true_value, false_value, expected):
     assert if_(test_value, true_value, false_value) == expected
+
+
+@pytest.mark.parametrize('test_value', (False, 0, None, 'FALSE'))
+def test_if_without_false_value(test_value):
+    # `is`, since 0 == False
+    assert if_(test_value, 1) is False
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        ('=IF(A1>5,"big")&""', 'FALSE'),
+        ('=IF(A1>5,"big")=FALSE', True),
+        ('=IF(A1>5,"big",)', 0),
+        ('=IF(A1<5,"small")', 'small'),
+    )
+)
+def test_if_without_false_value_formula(formula, expected):
+    wb = Workbook()
+    wb.active['A1'] = 1
+    wb.active['B1'] = formula
+    assert ExcelCompiler(excel=wb).evaluate('Sheet!B1') == expected
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        ('=MIN(IF(A1:A4>2,A1:A4))', 3),
+        ('=MAX(IF(A1:A4>2,-A1:A4))', -3),
+        ('=AVERAGE(IF(A1:A4>2,A1:A4))', 3.5),
+        ('=COUNT(IF(A1:A4>2,1))', 2),
+    )
+)
+def test_if_without_false_value_array_formula(formula, expected):
+    # the FALSE for the other rows is ignored, where a 0 would count
+    wb = Workbook()
+    for row in range(1, 5):
+        wb.active.cell(row, 1, row)
+    wb.active['B1'] = ArrayFormula('B1', formula)
+    assert ExcelCompiler(excel=wb).evaluate('Sheet!B1') == expected
 
 
 @pytest.mark.parametrize(
