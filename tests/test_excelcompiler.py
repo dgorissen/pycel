@@ -21,13 +21,15 @@ import numpy as np
 import pytest
 from openpyxl import load_workbook, Workbook
 from openpyxl.workbook.defined_name import DefinedName
+from openpyxl.worksheet.formula import ArrayFormula
 from ruamel.yaml import YAML
 
 from pycel.excelcompiler import _Cell, _CellRange, ExcelCompiler, Mismatch
-from pycel.excelformula import FormulaParserError, UnknownFunction
+from pycel.excelformula import ExcelFormula, FormulaParserError, UnknownFunction
 from pycel.excelutil import (
     AddressCell,
     AddressRange,
+    DIV0,
     flatten,
     list_like,
     NA_ERROR,
@@ -1214,3 +1216,226 @@ def test_evaluate_unary_minus_binds_tighter_than_exponent():
     assert excel_compiler.evaluate('B4') == 25
     assert excel_compiler.evaluate('B5') == 0.25
     assert excel_compiler.evaluate('B6') is True
+
+
+# SUM(), MAX() and the like count a logical that is an argument, but ignore
+# one that comes from a cell or a range.  A1 is FALSE, A2 is TRUE, A3 is 5,
+# A4 is a formula that gives TRUE, C1:C8 are 1 to 8, Other!A1 is FALSE and
+# the name Flag is A1.
+# https://support.microsoft.com/en-us/office/
+#   max-function-e0012414-9ac8-4b34-9a47-73e662c08098
+def _logical_args_compiler(formula, array=False):
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'], ws['A2'], ws['A3'] = False, True, 5
+    ws['A4'] = '=A2=TRUE'
+    for row in range(1, 9):
+        ws.cell(row, 3, row)
+    wb.create_sheet('Other')['A1'] = False
+    wb.defined_names.append(DefinedName(name='Flag', attr_text='Sheet!$A$1'))
+    ws['B1'] = ArrayFormula('B1', formula) if array else formula
+    return ExcelCompiler(excel=wb)
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        # a typed TRUE or FALSE
+        ('=SUM(TRUE,1)', 2),
+        ('=SUM(FALSE,1)', 1),
+        ('=MAX(FALSE,-5)', 0),
+        ('=MAX(TRUE,-5)', 1),
+        ('=MAX(TRUE(),-5)', 1),
+        ('=MIN(FALSE,5)', 0),
+        ('=MIN(TRUE,5)', 1),
+        ('=AVERAGE(FALSE,4)', 2),
+        ('=AVERAGE(TRUE,3)', 2),
+        ('=COUNT(TRUE)', 1),
+        ('=COUNT(FALSE,1)', 2),
+        ('=NPV(0.1,FALSE,5)', 5 / 1.1 ** 2),
+        # IFERROR() and IFNA() give back a value, not the reference (checked
+        # in Excel), so the FALSE in A1 is counted
+        ('=MAX(IFERROR(A1,0),-5)', 0),
+        ('=MAX(IFNA(A1,0),-5)', 0),
+        ('=LARGE(TRUE,1)', 1),
+        ('=LARGE(IF(1>5,1),1)', 0),
+        ('=SMALL(IF(1>5,1),1)', 0),
+        ('=SMALL(A1:A3,TRUE)', 5),
+
+        # computed, including an IF() without a value_if_false
+        ('=MAX(A2=A2,-5)', 1),
+        ('=MAX(A3<1,-5)', 0),
+        ('=MAX(NOT(A1),-5)', 1),
+        ('=MAX(AND(A1,A2),-5)', 0),
+        ('=MAX(ISBLANK(Z9),-5)', 1),
+        ('=MAX(IF(A3>9,1),-5)', 0),
+        ('=MAX(IF(A3<9,1),-5)', 1),
+        ('=MIN(IF(A3>9,1),5)', 0),
+        ('=COUNT(IF(A3>9,1))', 1),
+        ('=AVERAGE(IF(A3>9,1),4)', 2),
+        ('=SUM(IF(A3>9,1),A3)', 5),
+
+        # a logical mixed with references
+        # (the TRUE in A2 is ignored, the typed one is not)
+        ('=SUM(A1:A3,TRUE)', 6),
+        ('=SUM(A2,TRUE)', 1),
+    )
+)
+def test_aggregates_count_logical_arguments(formula, expected):
+    compiler = _logical_args_compiler(formula)
+    assert compiler.evaluate('Sheet!B1') == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        # a cell, a range, or a function that gives back one: a logical
+        # is ignored, as it always was
+        ('=SUM(A2,1)', 1),
+        ('=SUM(A1:A2,1)', 1),
+        ('=SUM(A1:A3)', 5),
+        ('=MAX(A1,-5)', -5),
+        ('=MAX(A1:A2,-5)', -5),
+        ('=MAX((A1),-5)', -5),
+        ('=MIN(A2,5)', 5),
+        ('=AVERAGE(A1,4)', 4),
+        ('=AVERAGE(A1:A2,4)', 4),
+        ('=COUNT(A1,1)', 1),
+        ('=COUNT(A1:A2)', 0),
+        ('=NPV(0.1,A1,5)', 5 / 1.1),
+        ('=MAX(INDEX(A1:A3,1),-5)', -5),
+        ('=MAX(OFFSET(A1,0,0),-5)', -5),
+        ('=MAX(INDIRECT("A1"),-5)', -5),
+        ('=MAX(IF(TRUE,A1),-5)', -5),
+        ('=MAX(IF(FALSE,1,A1),-5)', -5),
+        ('=MAX(CHOOSE(1,A1,A2),-5)', -5),
+        # IFS() and SWITCH() give back the reference (checked in Excel)
+        ('=MAX(IFS(TRUE,A1),-5)', -5),
+        ('=MAX(SWITCH(1,1,A1),-5)', -5),
+    )
+)
+def test_aggregates_ignore_logicals_from_references(formula, expected):
+    compiler = _logical_args_compiler(formula)
+    assert compiler.evaluate('Sheet!B1') == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        # a cell with a formula, another sheet, a name, a union
+        ('=MAX(A4,-5)', -5),
+        ('=MAX(Other!A1,-5)', -5),
+        ('=MAX(Flag,-5)', -5),
+        ('=SUM((A1,A2),1)', 1),
+        # an array constant is not a typed argument
+        ('=SUM({TRUE,FALSE,1})', 1),
+        ('=MAX({TRUE},-5)', -5),
+    )
+)
+def test_aggregates_ignore_logicals_from_other_references(formula, expected):
+    compiler = _logical_args_compiler(formula)
+    assert compiler.evaluate('Sheet!B1') == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        # the position of the logical does not matter
+        ('=SUM(1,TRUE)', 2),
+        ('=MAX(-5,TRUE)', 1),
+        ('=SUM(TRUE,TRUE,TRUE)', 3),
+        ('=COUNT(1,TRUE,FALSE,A2)', 3),
+        # nested aggregates, and comparisons of references
+        ('=SUM(MAX(TRUE,0),1)', 2),
+        ('=MAX(SUM(TRUE,TRUE),1)', 2),
+        ('=MAX(A4=TRUE,-5)', 1),
+        # an IF() with a reference as the test is not a reference
+        ('=MAX(IF(A1,1),-5)', 0),
+        ('=MAX(IF(A2,1),-5)', 1),
+    )
+)
+def test_aggregates_logical_arguments_position_and_nesting(formula, expected):
+    compiler = _logical_args_compiler(formula)
+    assert compiler.evaluate('Sheet!B1') == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        # an error in an argument still wins over a logical
+        ('=SUM(TRUE,NA())', NA_ERROR),
+        ('=MAX(IF(1>5,1),#DIV/0!)', DIV0),
+        ('=AVERAGE(FALSE,#N/A)', NA_ERROR),
+    )
+)
+def test_aggregates_logical_arguments_with_errors(formula, expected):
+    compiler = _logical_args_compiler(formula)
+    assert compiler.evaluate('Sheet!B1') == expected
+
+
+@pytest.mark.parametrize(
+    'formula, array, expected', (
+        # the array of logicals from a comparison is ignored ...
+        ('=SUM(C1:C8>2)', True, 0),
+        ('=SUM(--(C1:C8>2))', True, 6),
+        ('=SUM((C1:C8>2)*1)', True, 6),
+        ('=SUM(IF(C1:C8>2,1,0))', True, 6),
+        ('=COUNT(IF(C1:C8>2,C1:C8))', True, 6),
+        # ... but a typed logical next to it is not
+        ('=MAX(IF(C1:C8>2,C1:C8),TRUE)', True, 8),
+        ('=SUMPRODUCT(--(C1:C8>2))', False, 6),
+    )
+)
+def test_aggregates_logical_arguments_array_idioms(formula, array, expected):
+    compiler = _logical_args_compiler(formula, array=array)
+    assert compiler.evaluate('Sheet!B1') == pytest.approx(expected)
+
+
+def test_aggregates_logical_arguments_python_code_unchanged():
+    # the arguments are only changed in the compiled code
+    assert ExcelFormula('=MAX(FALSE,-5)').python_code == 'max_(False, -5)'
+    assert ExcelFormula('=SUM(IF(A1>5,1),A2)').python_code == (
+        'sum_(if_(_C_("A1") > 5, 1), _C_("A2"))')
+
+
+def test_aggregates_logical_arguments_only_for_aggregates():
+    # other functions are left alone: a FALSE is still FALSE, not 0
+    compiler = _logical_args_compiler('=IF(A3>9,1)')
+    assert compiler.evaluate('Sheet!B1') is False
+
+    compiler = _logical_args_compiler('=ISLOGICAL(IF(A3>9,1))')
+    assert compiler.evaluate('Sheet!B1') is True
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        ('=MIN(IF(A1:A8>2,A1:A8))', 3),
+        ('=AVERAGE(IF(A1:A8>2,A1:A8))', 5.5),
+        ('=COUNT(IF(A1:A8>2,1))', 6),
+        ('=SUM(IF(A1:A8>2,1))', 6),
+        ('=MAX(IF(A1:A8>2,1),-5)', 1),
+        ('=MAX(IF(A1:A8>9,1),-5)', -5),
+        ('=MAX(IF(A1:A8>9,1),FALSE)', 0),
+    )
+)
+def test_aggregates_logical_arguments_array_formula(formula, expected):
+    # the FALSE for each row that is not selected is still ignored
+    wb = Workbook()
+    ws = wb.active
+    for row in range(1, 9):
+        ws.cell(row, 1, row)
+    ws['B1'] = ArrayFormula('B1', formula)
+    assert ExcelCompiler(excel=wb).evaluate('Sheet!B1') == pytest.approx(expected)
+
+
+@pytest.mark.parametrize('extension', ('pickle', 'json', 'yml'))
+def test_aggregates_logical_arguments_serialization(tmp_path, extension):
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'] = False
+    ws['B1'] = '=MAX(FALSE,-5)'
+    ws['B2'] = '=MAX(A1,-5)'
+    ws['B3'] = '=SUM(TRUE,1)'
+    compiler = ExcelCompiler(excel=wb)
+    expected = [compiler.evaluate(f'Sheet!B{row}') for row in (1, 2, 3)]
+    assert expected == [0, -5, 2]
+
+    path = str(tmp_path / f'logicals.{extension}')
+    compiler.to_file(path)
+    from_file = ExcelCompiler.from_file(path)
+    assert [from_file.evaluate(f'Sheet!B{row}') for row in (1, 2, 3)] == expected

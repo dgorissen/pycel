@@ -1312,6 +1312,18 @@ def round_for_compare(value):
     return value
 
 
+def counted_logical(value):
+    """A logical that is an argument of SUM(), MAX() ... counts as 1 or 0
+
+    Excel counts a TRUE or FALSE that is typed, or computed, as an argument,
+    and ignores one that comes from a cell or range (=MAX(FALSE,-5) is 0, but
+    =MAX(A1,-5) is -5 if A1 holds FALSE).  The formula compiler only wraps
+    arguments which are not references, so ranges, tuples and the like are
+    never passed here, and are left as they are if they are.
+    """
+    return int(value) if isinstance(value, (bool, np.bool_)) else value
+
+
 def build_operator_operand_fixup(capture_error_state):
 
     def array_fixup(left_op, op, right_op):
