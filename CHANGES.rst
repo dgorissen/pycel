@@ -43,6 +43,7 @@ Changed
 Fixed
 -----
 
+* Fixed formulas with a line break inside a string failing to compile
 * Fixed XOR() to return TRUE or FALSE instead of 1 or 0 (=XOR(TRUE,FALSE)&"" is "TRUE")
 * Fixed SUMPRODUCT() for scalar case (thanks @igheorghita)
 * Fixed formulas evaluating to None, and sums over them to 0, in a workbook with iterative

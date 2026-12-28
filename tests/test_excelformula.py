@@ -1075,6 +1075,14 @@ def test_text_operand_backslash_is_literal(empty_eval_context):
     assert '\\x' == empty_eval_context(excel_formula)
 
 
+@pytest.mark.parametrize('line_break', ('\n', '\r', '\r\n'))
+def test_text_operand_with_line_break(empty_eval_context, line_break):
+    # Alt+Enter puts a line break inside a string in Excel
+    excel_formula = ExcelFormula(f'="a{line_break}b"&"c"')
+
+    assert f'a{line_break}bc' == empty_eval_context(excel_formula)
+
+
 def test_trailing_backslash_cannot_inject_code(empty_eval_context):
     # issue #201 PoC shape: everything after the trailing backslash
     # must stay inside the emitted string literal
