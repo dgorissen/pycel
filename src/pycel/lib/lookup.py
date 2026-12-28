@@ -406,6 +406,10 @@ def offset(reference, row_inc, col_inc, height=None, width=None):
     if width is None:
         width = base_addr.size.width
 
+    # Excel drops the fraction of each number, so -0.5 is 0 and not -1
+    row_inc, col_inc, height, width = (
+        int(n) for n in (row_inc, col_inc, height, width))
+
     new_row = base_addr.row + row_inc
     end_row = new_row + height - 1
     new_col = base_addr.col_idx + col_inc
