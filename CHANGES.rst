@@ -56,6 +56,8 @@ Fixed
   calculation on and no saved results, such as one passed as ``ExcelCompiler(excel=workbook)``
 * Fixed ISOWEEKNUM() and WEEKNUM(,21) to return 52 for the serial numbers 0 and 1
 * Fixed TRIM() to strip leading and trailing spaces
+* Fixed SMALL() to truncate a fractional k, as Excel does, instead of rounding
+  it up (=SMALL(A1:A8,1.9) is the smallest value, not the second smallest)
 * Fixed small and large numbers joined to text or passed to a text function to
   be written as Excel does (=0.00001&"" is "0.00001", =1E+20&"" is "1E+20")
 * Fixed ExcelCompiler.value_tree_str() to apply its ``indent`` argument, which was ignored

@@ -899,7 +899,8 @@ def small(array, k):
     if not data or k is None or k < 1 or k > len(data):
         return NUM_ERROR
 
-    k = math.ceil(k)
+    # unlike LARGE(), which rounds k up, SMALL() truncates it
+    k = int(k)
     return nsmallest(k, data)[-1]
 
 
