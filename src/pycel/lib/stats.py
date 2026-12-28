@@ -42,15 +42,19 @@ _NP_NUMERIC_KINDS = set('buifc')
 
 def _slope_intercept(Y, X):
     """Groom linest results for SLOPE(), INTERCEPT() and FORECAST()"""
-    try:
-        coefs, full_rank = linest_helper(Y, X)
-    except AssertionError:
+    Y, X = tuple(flatten(Y)), tuple(flatten(X))
+    if len(Y) != len(X):
         return NA_ERROR
-    except ValueError:
-        return VALUE_ERROR
 
-    if len(coefs) != 2:
-        return NA_ERROR
+    # Excel ignores a pair if either value is empty, text or a logical value
+    pairs = tuple(pair for pair in zip(Y, X) if all(
+        isinstance(value, (int, float, np.number)) and not isinstance(value, bool)
+        for value in pair))
+    if len(pairs) < 2:
+        return DIV0
+
+    Y, X = zip(*pairs)
+    coefs, full_rank = linest_helper((Y, ), (X, ))
     if not full_rank:
         return DIV0
     return coefs

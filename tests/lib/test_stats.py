@@ -183,9 +183,6 @@ class TestCountIfs:
         ([[1, 2, 3, 4]], [[2, 3, 4, 5]], 1, -1, 1.5, 2.5),
         ([[1, 2, 3, 4]], [[-2, -3, -4, -5]], -1, -1, 1.5, -2.5),
         ([[-1, -2, -3, -4]], [[2, 3, 4, 5]], -1, 1, -1.5, 2.5),
-        ([[1, 2, 3, 'a']], [[2, 3, 4, 5]], VALUE_ERROR, VALUE_ERROR, VALUE_ERROR, 2.5),
-        ([[1, 2, 3, 4]], [[2, 3, 4, 'a']], VALUE_ERROR, VALUE_ERROR, VALUE_ERROR, 2.5),
-        ([[1, 2], [3, 4]], [[2, 3, 4, 5]], NA_ERROR, NA_ERROR, NA_ERROR, 2.5),
         (NUM_ERROR, [[2, 3, 4, 5]], NUM_ERROR, NUM_ERROR, NUM_ERROR, 2.5),
         ([[1, 2, 3, 4]], NAME_ERROR, NAME_ERROR, NAME_ERROR, NAME_ERROR, 2.5),
         ([[1, 2, 3, 4]], [[2, 3, 4, 5]], None, None, REF_ERROR, REF_ERROR),
@@ -219,6 +216,49 @@ def test_forecast_intercept_slope_trend(
     if expected_fit == DIV0:
         expected_fit = sum(Y[0]) / len(Y[0])
     assert trend(Y, X, input_x) == approx_with_error(expected_fit)
+
+
+@pytest.mark.parametrize(
+    'Y, X, expected_slope, expected_intercept, expected_forecast', (
+        # a pair with an empty cell, text or a logical value is ignored
+        (((1, ), (2, ), (None, ), (4, )), ((2, ), (3, ), (9, ), (5, )), 1, -1, 1.5),
+        (((1, ), (2, ), (3, ), (4, )), ((2, ), (3, ), (None, ), (5, )), 1, -1, 1.5),
+        (((1, 2, 3, 'a'), ), ((2, 3, 4, 5), ), 1, -1, 1.5),
+        (((1, 2, 3, 4), ), ((2, 3, 4, '5'), ), 1, -1, 1.5),
+        (((1, 2, True, 4), ), ((2, 3, 4, 5), ), 1, -1, 1.5),
+        (((None, 2, 3, 4), ), ((2, 'a', 4, 5), ), 1, -1, 1.5),
+        # fewer than two pairs are left
+        (((1, None), ), ((2, 3), ), DIV0, DIV0, DIV0),
+        (((None, None), ), ((2, 3), ), DIV0, DIV0, DIV0),
+        ((('a', 'b'), ), ((2, 3), ), DIV0, DIV0, DIV0),
+        (1, 2, DIV0, DIV0, DIV0),
+        # only the number of cells has to match, not the shape
+        (((1, 2), (3, 4)), ((2, 3, 4, 5), ), 1, -1, 1.5),
+        (((1, ), (2, ), (3, )), ((2, 3, 4), ), 1, -1, 1.5),
+        (((1, 2, 3, None), ), ((2, 3, 4), ), NA_ERROR, NA_ERROR, NA_ERROR),
+    )
+)
+def test_forecast_intercept_slope_ignored_pairs(
+        Y, X, expected_slope, expected_intercept, expected_forecast):
+    for result, expected in (
+        (slope(Y, X), expected_slope),
+        (intercept(Y, X), expected_intercept),
+        (forecast(2.5, Y, X), expected_forecast),
+    ):
+        if expected in ERROR_CODES:
+            assert result == expected
+        else:
+            assert result == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    'Y, X', (
+        ([[1, 2, 3, 'a']], [[2, 3, 4, 5]]),
+        ([[1, 2, 3, 4]], [[2, 3, 4, 'a']]),
+    )
+)
+def test_trend_non_numeric(Y, X):
+    assert trend(Y, X, 2.5) == VALUE_ERROR
 
 
 class TestVariousIfsSizing:
