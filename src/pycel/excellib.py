@@ -11,6 +11,7 @@
 Python equivalents of various excel functions
 """
 import math
+import random
 import sys
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP, ROUND_UP
 
@@ -424,6 +425,29 @@ def quotient(numerator, denominator):
         return DIV0
     result = numerator / denominator
     return math.trunc(result) if math.isfinite(result) else NUM_ERROR
+
+
+def rand():
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   rand-function-4cbfa695-8869-4788-8d90-021ea9f5be73
+    return random.random()
+
+
+@excel_helper(cse_params=-1)
+def randbetween(bottom, top):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   randbetween-function-4cc7f0d1-87dc-4eb7-987f-a469ab381685
+    if isinstance(bottom, bool) or isinstance(top, bool):
+        return VALUE_ERROR
+    bottom = coerce_to_number(bottom, convert_all=True)
+    top = coerce_to_number(top, convert_all=True)
+    if isinstance(bottom, str) or isinstance(top, str):
+        return VALUE_ERROR
+    if bottom > top:
+        return NUM_ERROR
+    low = math.ceil(bottom)
+    # with no integer between bottom and top, Excel returns bottom rounded up
+    return random.randint(low, max(low, math.floor(top)))
 
 
 @excel_math_func

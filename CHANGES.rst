@@ -34,6 +34,8 @@ Added
   VARP() functions
 * Added SWITCH() function
 * Added ERF() with the optional upper_limit argument
+* Added RAND() and RANDBETWEEN() (thanks @jiboncom).  As with TODAY() and NOW(), a
+  value is kept until the cell is reset or ExcelCompiler.recalculate() is called
 
 Changed
 -------

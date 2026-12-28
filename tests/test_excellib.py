@@ -42,6 +42,8 @@ from pycel.excellib import (
     power,
     pv,
     quotient,
+    rand,
+    randbetween,
     round_,
     rounddown,
     roundup,
@@ -592,6 +594,74 @@ def test_pv_ws(fixture_xls_copy):
     compiler = ExcelCompiler(fixture_xls_copy('pv.xlsx'))
     result = compiler.validate_serialized()
     assert result == {}
+
+
+def test_rand():
+    values = {rand() for _ in range(100)}
+    assert len(values) > 1
+    assert all(0 <= value < 1 for value in values)
+
+
+@pytest.mark.parametrize(
+    'bottom, top, expected', (
+        (1, 3, {1, 2, 3}),
+        (-2, 0, {-2, -1, 0}),
+        (4, 4, {4}),
+        ('2', '3', {2, 3}),
+        (None, 1, {0, 1}),
+        # only the integers between bottom and top are returned
+        (1.5, 3.5, {2, 3}),
+        (-10.7, -9.2, {-10}),
+        # and if there are none, bottom rounded up
+        (1.1, 1.9, {2}),
+        (10.9, 11.9, {11}),
+        (-10.2, -10.1, {-10}),
+    )
+)
+def test_randbetween(bottom, top, expected):
+    assert {randbetween(bottom, top) for _ in range(200)} == expected
+
+
+@pytest.mark.parametrize(
+    'bottom, top, expected', (
+        (2, 1, NUM_ERROR),
+        (1.9, 1.1, NUM_ERROR),
+        (True, 2, VALUE_ERROR),
+        (1, True, VALUE_ERROR),
+        ('x', 2, VALUE_ERROR),
+        (1, 'x', VALUE_ERROR),
+        (NA_ERROR, 2, NA_ERROR),
+        (1, DIV0, DIV0),
+    )
+)
+def test_randbetween_errors(bottom, top, expected):
+    assert randbetween(bottom, top) == expected
+
+
+def test_randbetween_array():
+    assert randbetween(((1, 5),), ((1, 5),)) == ((1, 5),)
+
+
+def test_rand_in_formulas():
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'] = '=RAND()'
+    ws['A2'] = '=RANDBETWEEN(1,1000000000)'
+    ws['A3'] = '=A1+A2'
+    compiler = ExcelCompiler(excel=wb)
+
+    total = compiler.evaluate('Sheet!A3')
+    first = compiler.evaluate(('Sheet!A1', 'Sheet!A2'))
+    assert 0 <= first[0] < 1
+    assert 1 <= first[1] <= 1000000000
+    assert total == sum(first)
+
+    # the values are kept until recalculate() is called
+    assert compiler.evaluate(('Sheet!A1', 'Sheet!A2')) == first
+    compiler.recalculate()
+    second = compiler.evaluate(('Sheet!A1', 'Sheet!A2'))
+    assert second != first
+    assert compiler.evaluate('Sheet!A3') == sum(second)
 
 
 class TestRounding:
