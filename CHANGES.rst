@@ -46,6 +46,8 @@ Fixed
 -----
 
 * Fixed formulas with a line break inside a string failing to compile
+* Fixed MATCH() with a match_type greater than 0 other than 1, such as 2 or 0.5,
+  to search as match_type 1, as Excel does, instead of as match_type -1
 * Fixed spaces next to the ':' or '!' of a reference, as in =SUM(Sheet1! A1 : A2),
   giving #NAME? or a parser error (#136, thanks @igheorghita)
 * Fixed XOR() to return TRUE or FALSE instead of 1 or 0 (=XOR(TRUE,FALSE)&"" is "TRUE")
