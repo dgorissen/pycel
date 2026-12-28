@@ -136,6 +136,9 @@ def _match(lookup_value, lookup_array, match_type=1):
             return val == lookup_value
 
     for i, value in enumerate(lookup_array, 1):
+        if value is None and match_type <= 0:
+            # Excel does not match an empty cell, which would compare as 0
+            continue
         if value not in ERROR_CODES:
             value = ExcelCmp(value)
             if value.cmp_type == lookup_value.cmp_type and compare(i, value):
