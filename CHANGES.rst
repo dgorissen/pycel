@@ -83,6 +83,9 @@ Fixed
 * Fixed FIND() to return #VALUE! for start_num out of range, and to truncate fractional start_num
 * Fixed COUNTIF()/COUNTIFS() wildcard criteria to only match text cells instead
   of raising AttributeError on numeric or boolean cells (#160)
+* Fixed COUNTIF(), SUMIF() and the other criteria functions to keep numbers and
+  logical values apart, as Excel does: the criteria 1 or ">0" does not take a cell
+  with TRUE, and the criteria TRUE does not take a cell with 1
 * Fixed ``<>`` criteria with a wildcard, such as "<>a*", in COUNTIF(), SUMIFS() and
   the other criteria functions, which took the wildcard as a plain character
 * Fixed SUMIFS()/AVERAGEIFS()/COUNTIFS()/MAXIFS()/MINIFS() to return #VALUE!
