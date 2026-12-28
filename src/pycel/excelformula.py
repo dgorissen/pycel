@@ -24,6 +24,7 @@ from pycel.excelutil import (
     AddressRange,
     build_operator_operand_fixup,
     coerce_to_number,
+    counted_logical,
     EMPTY,
     ERROR_CODES,
     in_array_formula_context,
@@ -35,7 +36,59 @@ from pycel.lib.function_helpers import load_functions
 from pycel.lib.function_info import func_status_msg
 
 
+# ---------------------------------------------------------------------------
+# Security: CVE-2024-53924 / GHSA-pw67-xjhq-389w
+#
+# A compiled formula is a Python expression that pycel exec()s. An Excel
+# function with no pycel/Python-library implementation is emitted verbatim as a
+# Python call, so a crafted formula such as
+#     =IF(A1=200, eval("__import__('os').system('calc.exe')"), 0)
+# emitted eval(...), __import__(...), open(...), etc. and, because the exec
+# namespace inherited the full Python builtins, ran them. The missing-function
+# check only *reports* unknown names after the fact; it never stopped a name
+# that happened to be a dangerous Python builtin.
+#
+# Fix: exec the compiled formula with __builtins__ restricted to the handful of
+# harmless constructors the emitted code actually uses (see the emit code;
+# `str` wraps range references). Every other builtin -- eval, exec, compile,
+# __import__, open, getattr, globals, input, ... -- is simply absent, so the
+# whole class of "call a Python builtin from a formula" is closed, not just the
+# one payload string. Real Excel functions are unaffected: they are loaded by
+# name from the pycel libraries into the namespace, not from builtins.
+SAFE_FORMULA_BUILTINS = {
+    name: (__builtins__[name] if isinstance(__builtins__, dict)
+           else getattr(__builtins__, name))
+    for name in (
+        'abs', 'bool', 'complex', 'divmod', 'float', 'int', 'len', 'list',
+        'max', 'min', 'pow', 'range', 'round', 'sorted', 'str', 'sum',
+        'tuple', 'zip',
+    )
+}
+
+
 ADDR_FUNCS_NAMES = '_R_', '_C_', '_REF_'
+
+# Excel counts a logical value which is an argument of these functions
+# (=MAX(FALSE,-5) is 0), but ignores one that comes from a cell or a range
+# (=MAX(A1,-5) is -5 when A1 is FALSE).  By the time the function is called
+# a single cell reference and a typed value look the same, so the
+# arguments which are not references are marked when the code is compiled.
+LOGICAL_ARG_FUNCS = frozenset((
+    'average', 'count', 'large', 'max_', 'median', 'min_', 'npv', 'small',
+    'stdev', 'stdev_p', 'stdev_s', 'stdevp', 'sum_', 'var', 'var_p', 'var_s',
+    'varp',
+))
+
+# functions which return a reference, not a value
+REFERENCE_FUNCS = frozenset(ADDR_FUNCS_NAMES + (
+    'choose', 'index', 'indirect', 'offset',
+))
+
+# functions which pass on one of their arguments, so can return a reference
+# (checked in Excel: with A1 FALSE, =MAX(IFS(TRUE,A1),-5) and
+# =MAX(SWITCH(1,1,A1),-5) are -5, but IFERROR() and IFNA() return a value,
+# so =MAX(IFERROR(A1,0),-5) and =MAX(IFNA(A1,0),-5) are 0)
+PASS_THROUGH_FUNCS = frozenset(('ifs', 'switch'))
 
 
 class FormulaParserError(PyCelException):
@@ -282,10 +335,19 @@ class OperatorNode(ASTNode):
         op = self.op_map.get(xop, xop)
 
         if self.type == Token.OP_PRE:
-            return self.value + args[0].emit
+            # Excel's unary operators bind tighter than '^', but in Python
+            # unary operators bind looser than '**', so the operator
+            # application must be parenthesized when it is an operand of
+            # another operator: =-2^2 is (-2)^2 = 4 in Excel, not -(2^2).
+            # The operand itself needs no extra parentheses: compound
+            # operands wrap their own emission, and simple operands are
+            # atomic.  Function arguments and the root need no guard.
+            if isinstance(self.parent, OperatorNode):
+                ss = f'({self.value}{args[0].emit})'
+            else:
+                ss = f'{self.value}{args[0].emit}'
 
-        parent = self.parent
-        if op == '%':
+        elif op == '%':
             ss = f'{args[0].emit} / 100'
         elif op == ' ':
             # range intersection
@@ -305,7 +367,9 @@ class OperatorNode(ASTNode):
             ss = f'{args[0].emit}{op} {args[1].emit}'
 
         # avoid needless parentheses
-        if parent and not isinstance(parent, FunctionNode):
+        parent = self.parent
+        if (parent and not isinstance(parent, FunctionNode) and
+                self.type != Token.OP_PRE):
             ss = "(" + ss + ")"
 
         return ss
@@ -326,7 +390,15 @@ class OperandNode(ASTNode):
             value = self.value
             if value.startswith('"') and value.endswith('"'):
                 value = value[1:-1]
-            value = value.replace('""', r'\"')
+            # Excel strings have no escape sequences: a backslash is a
+            # literal character, so double every backslash before the
+            # quote rewrite. Otherwise a string ending in a backslash
+            # keeps the emitted Python literal open and the rest of the
+            # formula becomes Python source (issue #201).
+            value = value.replace('\\', '\\\\').replace('""', r'\"')
+            # an Excel string can hold line breaks, which a Python literal
+            # can not hold unescaped
+            value = value.replace('\n', r'\n').replace('\r', r'\r')
             return f'"{value}"'
 
         else:
@@ -853,7 +925,17 @@ class ExcelFormula:
         def capture_error_state(is_exception, msg):
             if is_exception:
                 import traceback
-                trace = traceback.format_exc()
+                exc_type, exc_value, exc_tb = sys.exc_info()
+                summary = traceback.extract_tb(exc_tb) if exc_tb else ()
+                trace_lines = []
+                for frame in summary:
+                    trace_lines.append(
+                        f'File "{frame.filename}", line {frame.lineno}, in {frame.name}')
+                    if frame.line:
+                        trace_lines.append(frame.line.strip())
+                exc_only = ''.join(traceback.format_exception_only(exc_type, exc_value))
+                trace_lines.append(exc_only.strip())
+                trace = '\n'.join(trace_lines) + '\n'
             else:
                 trace = ''  # pragma: no cover
             error_messages.append((trace, msg))
@@ -887,6 +969,7 @@ class ExcelFormula:
             name_space['_R_'] = evaluate_range
             name_space['_REF_'] = AddressRange.create
             name_space['pi'] = math.pi
+            name_space['excel_counted_logical'] = counted_logical
 
             # function to fixup the operands
             name_space['excel_operator_operand_fixup'] = \
@@ -901,7 +984,11 @@ class ExcelFormula:
             # load the needed names
             not_found = load_functions(names, name_space, modules)
 
-            # exec the code to define the lambda
+            # exec the code to define the lambda, with a namespace
+            # whose builtins are limited to safe constructors so a
+            # crafted formula cannot reach eval/exec/__import__/open
+            # etc. (CVE-2024-53924 / GHSA-pw67-xjhq-389w).
+            name_space['__builtins__'] = SAFE_FORMULA_BUILTINS
             exec(compiled, name_space, name_space)
             excel_formula.compiled_lambda = lambdas[0]
             del name_space['lambdas']
@@ -954,6 +1041,7 @@ class ExcelFormula:
         local_line = sys._getframe().f_lineno - 6
 
         source_code = f"lambdas.append(lambda: {self.python_code})"
+        python_code = self.python_code
         kwargs = dict(mode='exec', filename=self.filename or __file__)
         tree = ast.parse(source_code, **kwargs)
         ast.increment_lineno(tree, (self.lineno - 1) or local_line)
@@ -969,6 +1057,22 @@ class ExcelFormula:
                 """ Gather up all names needed """
                 node = ast.NodeTransformer.generic_visit(self, node)
                 names.add(node.id)
+                return node
+
+            def visit_Attribute(self, node):
+                """ Reject dunder attribute access from the formula
+
+                SAFE_FORMULA_BUILTINS is hardening, not a boundary
+                (issue #201): unrestricted attribute access can walk the
+                object graph to a module's full builtins. No emitted
+                formula code uses attribute access, so nothing that parses
+                as a formula is refused.
+                """
+                node = ast.NodeTransformer.generic_visit(self, node)
+                if node.attr.startswith('_'):
+                    raise FormulaParserError(
+                        f"Invalid attribute access in expression "
+                        f"{python_code}: .{node.attr}")
                 return node
 
             def visit_Compare(self, node):
@@ -987,13 +1091,13 @@ class ExcelFormula:
             def visit_UnaryOp(self, node):
                 """ change the UnaryOp node to a function node """
                 node = ast.NodeTransformer.generic_visit(self, node)
-                left = ast.Str(EMPTY)
+                left = ast.Constant(value=EMPTY)
                 return self.replace_op(node, left, node.op, node.operand)
 
             def replace_op(self, node, left, node_op, right):
                 """ change the compare node to a function node """
 
-                op = ast.Str(s=type(node_op).__name__)
+                op = ast.Constant(value=type(node_op).__name__)
                 return ast.Call(
                     func=ast.Name(id='excel_operator_operand_fixup',
                                   ctx=ast.Load()),
@@ -1002,6 +1106,43 @@ class ExcelFormula:
                     lineno=node.lineno,
                     col_offset=node.col_offset,
                 )
+
+            def visit_Call(self, node):
+                """ count a logical argument, if Excel does """
+                node = ast.NodeTransformer.generic_visit(self, node)
+                if (isinstance(node.func, ast.Name) and
+                        node.func.id in LOGICAL_ARG_FUNCS):
+                    node.args = [self.counted_logical_arg(arg) for arg in node.args]
+                return node
+
+            def counted_logical_arg(self, arg):
+                """ mark an argument whose logical value Excel would count """
+                if isinstance(arg, ast.Constant):
+                    # a typed TRUE or FALSE
+                    if isinstance(arg.value, bool):
+                        return ast.Constant(value=int(arg.value))
+                elif isinstance(arg, ast.Call) and not self.may_be_reference(arg):
+                    # a computed value, such as IF(A1>5,1) or ISBLANK(A1)
+                    return ast.Call(
+                        func=ast.Name(id='excel_counted_logical', ctx=ast.Load()),
+                        args=[arg],
+                        keywords=[],
+                    )
+                return arg
+
+            def may_be_reference(self, node):
+                """ a reference (or a function that can return one) keeps its logicals """
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
+                    return False
+                name = node.func.id
+                if name in REFERENCE_FUNCS:
+                    return True
+                elif name == 'if_':
+                    # the test is a value, either result can be a reference
+                    return any(self.may_be_reference(a) for a in node.args[1:])
+                elif name in PASS_THROUGH_FUNCS:
+                    return any(self.may_be_reference(a) for a in node.args)
+                return False
 
             def is_addr_and(self, node):
                 # reference intersection does not get fixup

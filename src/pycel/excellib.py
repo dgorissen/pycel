@@ -25,7 +25,6 @@ from pycel.excelutil import (
     is_array_arg,
     is_number,
     list_like,
-    NA_ERROR,
     NUM_ERROR,
     VALUE_ERROR,
 )
@@ -69,8 +68,26 @@ def atan2_(x_num, y_num):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   ATAN2-function-C04592AB-B9E3-4908-B428-C96B3A565033
 
+    if x_num == y_num == 0:
+        # Excel returns #DIV/0! when both arguments are 0, where
+        # math.atan2(0, 0) returns 0.0
+        return DIV0
+
     # swap arguments
     return math.atan2(y_num, x_num)
+
+
+def _multiples(number, significance):
+    """number / significance at the 15 significant digits Excel keeps
+
+    Without this, binary floating point error turns =FLOOR(4.3, 0.1)
+    into 4.2, since 4.3 / 0.1 is 42.99999999999999"""
+    return float(f'{number / significance:.15g}')
+
+
+def _times(significance, multiples):
+    """significance * multiples at the 15 significant digits Excel keeps"""
+    return float(f'{significance * multiples:.15g}')
 
 
 @excel_math_func
@@ -84,9 +101,10 @@ def ceiling(number, significance):
         return 0
 
     if number < 0 < significance:
-        return significance * int(number / significance)
+        return _times(significance, int(_multiples(number, significance)))
     else:
-        return significance * math.ceil(number / significance)
+        return _times(
+            significance, math.ceil(_multiples(number, significance)))
 
 
 @excel_math_func
@@ -99,7 +117,8 @@ def ceiling_math(number, significance=1, mode=0):
     significance = abs(significance)
     if mode and number < 0:
         significance = -significance
-    return significance * math.ceil(number / significance)
+    return _times(
+        significance, math.ceil(_multiples(number, significance)))
 
 
 @excel_math_func
@@ -110,7 +129,28 @@ def ceiling_precise(number, significance=1):
         return 0
 
     significance = abs(significance)
-    return significance * math.ceil(number / significance)
+    return _times(
+        significance, math.ceil(_multiples(number, significance)))
+
+
+def _valid_choice(number, number_chosen):
+    """Whether number_chosen items can be taken from number, for COMBIN() and PERMUT()"""
+    return 0 <= number < 2 ** 31 - 1 and 0 <= number_chosen < int(number) + 1
+
+
+@excel_math_func
+def combin(number, number_chosen):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   combin-function-12a3f276-0a21-423a-8de6-06990aaf638a
+    if not _valid_choice(number, number_chosen):
+        return NUM_ERROR
+    number, chosen = int(number), int(number_chosen)
+    result = 1
+    for i in range(min(chosen, number - chosen)):
+        result = result * (number - i) // (i + 1)
+        if result > sys.float_info.max:
+            return NUM_ERROR
+    return result
 
 
 def conditional_format_ids(*args):
@@ -138,7 +178,10 @@ def even(value):
 def fact(value):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   fact-function-ca8588c2-15f2-41c0-8e8c-c11bd471a4f3
-    return math.factorial(int(value)) if value >= 0 else NUM_ERROR
+    # 171! and up overflow a double, so Excel returns #NUM!
+    if not 0 <= value < 171:
+        return NUM_ERROR
+    return math.factorial(int(value))
 
 
 @excel_helper(cse_params=-1)
@@ -150,10 +193,16 @@ def factdouble(value):
     value = coerce_to_number(value, convert_all=True)
     if isinstance(value, str):
         return VALUE_ERROR
-    if value < 0:
+    # 301!! and up overflow a double, so Excel returns #NUM!
+    # Excel takes -1!! as 1, like 0!!, and returns #NUM! below -1
+    if not -1 <= value < 301:
         return NUM_ERROR
 
-    return np.sum(np.prod(range(int(value), 0, -2), axis=0))
+    # multiply as Python ints: np.prod() wraps around in int64 from 34!!
+    result = 1
+    for factor in range(int(value), 0, -2):
+        result *= factor
+    return result
 
 
 @excel_math_func
@@ -169,7 +218,8 @@ def floor(number, significance):
     if significance == 0:
         return DIV0
 
-    return significance * math.floor(number / significance)
+    return _times(
+        significance, math.floor(_multiples(number, significance)))
 
 
 @excel_math_func
@@ -182,7 +232,8 @@ def floor_math(number, significance=1, mode=0):
     significance = abs(significance)
     if mode and number < 0:
         significance = -significance
-    return significance * math.floor(number / significance)
+    return _times(
+        significance, math.floor(_multiples(number, significance)))
 
 
 @excel_math_func
@@ -193,7 +244,44 @@ def floor_precise(number, significance=1):
         return 0
 
     significance = abs(significance)
-    return significance * math.floor(number / significance)
+    return _times(
+        significance, math.floor(_multiples(number, significance)))
+
+
+def _gcd_lcm_args(args):
+    # GCD and LCM truncate their arguments to integers, and any argument
+    # below zero or at or above 2**53 makes them return #NUM!
+    values = []
+    for arg in args:
+        if list_like(arg):
+            numbers = _numerics(arg)
+            if isinstance(numbers, str):
+                return numbers
+            values.extend(numbers)
+            continue
+        if arg in ERROR_CODES:
+            return arg
+        if isinstance(arg, bool):
+            return VALUE_ERROR
+        number = coerce_to_number(arg, convert_all=True)
+        if isinstance(number, str):
+            return VALUE_ERROR
+        values.append(number)
+    if any(not 0 <= value < 2 ** 53 for value in values):
+        return NUM_ERROR
+    return [int(value) for value in values]
+
+
+def gcd(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   gcd-function-d5107a51-69e3-461f-8e4c-ddfc21b5073a
+    values = _gcd_lcm_args(args)
+    if isinstance(values, str):
+        return values
+    result = 0
+    for value in values:
+        result = math.gcd(result, value)
+    return result
 
 
 @excel_math_func
@@ -201,6 +289,20 @@ def int_(value1):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   INT-function-A6C4AF9E-356D-4369-AB6A-CB1FD9D343EF
     return math.floor(value1)
+
+
+def lcm(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   lcm-function-7152b67a-8bb5-4075-ae5c-06ede5563c94
+    values = _gcd_lcm_args(args)
+    if isinstance(values, str):
+        return values
+    result = 1
+    for value in values:
+        if value == 0:
+            return 0
+        result = result * value // math.gcd(result, value)
+    return result
 
 
 @excel_math_func
@@ -214,6 +316,9 @@ def ln(arg):
 def log(number, base=10):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   LOG-function-4E82F196-1CA9-4747-8FB0-6C4A3ABB3280
+    if number > 0 and base == 1:
+        # log(1) is 0, so this divides by zero
+        return DIV0
     return math.log(number, base)
 
 
@@ -227,14 +332,40 @@ def mod(number, divisor):
     return number % divisor
 
 
+@excel_math_func
+def mround(number, multiple):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   mround-function-c299c3b0-15a5-426d-aa4b-d2d5b3baf427
+    if number == 0 or multiple == 0:
+        return 0
+
+    if (number < 0) != (multiple < 0):
+        return NUM_ERROR
+
+    # a tie rounds away from zero; number and multiple have the same sign
+    return _times(multiple, math.floor(_multiples(number, multiple) + 0.5))
+
+
 @excel_helper(cse_params=None, err_str_params=-1, number_params=0)
 def npv(rate, *args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   NPV-function-8672CB67-2576-4D07-B67B-AC28ACF2A568
 
+    if rate == -1:
+        return DIV0
+
     rate += 1
-    cashflow = [x for x in flatten(args, coerce=coerce_to_number)
-                if is_number(x) and not isinstance(x, bool)]
+    cashflow = []
+    for arg in args:
+        if isinstance(arg, tuple):
+            # In a range or array only numbers count.  Text, even text
+            # that looks like a number, and logical values are ignored.  (#225)
+            cashflow.extend(x for x in flatten(arg)
+                            if not isinstance(x, (str, bool)) and is_number(x))
+        else:
+            x = coerce_to_number(arg)
+            if is_number(x) and not isinstance(x, bool):
+                cashflow.append(x)
     return sum(x * rate ** -i for i, x in enumerate(cashflow, start=1))
 
 
@@ -250,13 +381,21 @@ def power(number, power):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   POWER-function-D3F2908B-56F4-4C3F-895A-07FB519C362A
     if number == power == 0:
-        # Really excel?  What were you thinking?
-        return NA_ERROR
+        # Excel returns #NUM! for =POWER(0,0), as it does for =0^0
+        return NUM_ERROR
 
     try:
-        return number ** power
+        result = number ** power
+        if isinstance(result, complex) or not math.isfinite(float(result)):
+            # =POWER(-1,0.5) is a complex number in Python, and
+            # =POWER(10,400) an int with 401 digits: Excel returns #NUM!,
+            # as it does for the ^ operator
+            return NUM_ERROR
+        return result
     except ZeroDivisionError:
         return DIV0
+    except OverflowError:
+        return NUM_ERROR
 
 
 @excel_math_func
@@ -271,28 +410,45 @@ def pv(rate, nper, pmt, fv=0, type_=0):
         return -fv - pmt * nper
 
 
+@excel_helper(cse_params=-1)
+def quotient(numerator, denominator):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   quotient-function-9f7bf099-2a18-4282-8fa4-65290cc99dee
+    if isinstance(numerator, bool) or isinstance(denominator, bool):
+        return VALUE_ERROR
+    numerator = coerce_to_number(numerator, convert_all=True)
+    denominator = coerce_to_number(denominator, convert_all=True)
+    if isinstance(numerator, str) or isinstance(denominator, str):
+        return VALUE_ERROR
+    if denominator == 0:
+        return DIV0
+    result = numerator / denominator
+    return math.trunc(result) if math.isfinite(result) else NUM_ERROR
+
+
 @excel_math_func
 def round_(number, num_digits=0):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   ROUND-function-c018c5d8-40fb-4053-90b1-b3e7f61a213c
 
-    num_digits = int(num_digits)
-    if num_digits >= 0:  # round to the right side of the point
-        return float(Decimal(repr(number)).quantize(
-            Decimal(repr(pow(10, -num_digits))),
-            rounding=ROUND_HALF_UP
-        ))
-        # see https://docs.python.org/2/library/functions.html#round
-        # and https://gist.github.com/ejamesc/cedc886c5f36e2d075c5
-
-    else:
-        return round(number, num_digits)
+    # Excel rounds a tie away from zero for any num_digits, so unlike the
+    # python round() this does not round half to even for num_digits < 0
+    return _round(number, num_digits, rounding=ROUND_HALF_UP)
 
 
 def _round(number, num_digits, rounding):
     num_digits = int(num_digits)
+    if isinstance(number, np.generic):
+        # the repr of a numpy 2 float, from SLOPE() etc., is not a number
+        number = number.item()
+    value = Decimal(repr(number))
+    if -value.as_tuple().exponent <= num_digits:
+        # no digits past num_digits, and quantize() would need more
+        # precision than the decimal context has for a large num_digits
+        return float(number)
     quant = Decimal(f'1E{"+-"[num_digits >= 0]}{abs(num_digits)}')
-    return float(Decimal(repr(number)).quantize(quant, rounding=rounding))
+    result = float(value.quantize(quant, rounding=rounding))
+    return NUM_ERROR if math.isinf(result) else result
 
 
 @excel_math_func
@@ -354,10 +510,15 @@ def sumifs(sum_range, *args):
     if isinstance(coords, str):
         return coords
 
-    return sum(_numerics(
+    numerics = _numerics(
         (sum_range[r][c] for r, c in coords),
         keep_bools=True
-    ))
+    )
+    # _numerics returns the first error code found in the range
+    if isinstance(numerics, str):
+        return numerics
+
+    return sum(numerics)
 
 
 def sumproduct(*args):
@@ -394,16 +555,16 @@ def sumproduct(*args):
         x if isinstance(x, (float, int)) and not isinstance(x, bool) else 0
         for x in flatten(arg)) for arg in args))
 
-    # return the sum product
-    return np.sum(np.prod(values, axis=0))
+    # return the sum product as a Python number: a numpy integer is not an int,
+    # so SUM(), ISNUMBER(), etc. would not take the result as a number
+    return sum(np.prod(values, axis=0).tolist())
 
 
 @excel_math_func
 def trunc(number, num_digits=0):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   TRUNC-function-8B86A64C-3127-43DB-BA14-AA5CEB292721
-    factor = 10 ** int(num_digits)
-    return int(number * factor) / factor
+    return _round(number, num_digits, rounding=ROUND_DOWN)
 
 
 @excel_math_func

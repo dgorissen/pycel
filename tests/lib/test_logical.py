@@ -8,6 +8,8 @@
 #   https://www.gnu.org/licenses/gpl-3.0.en.html
 
 import pytest
+from openpyxl import Workbook
+from openpyxl.worksheet.formula import ArrayFormula
 
 import pycel.lib.logical
 from pycel.excelcompiler import ExcelCompiler
@@ -159,6 +161,44 @@ def test_if_(test_value, true_value, false_value, expected):
     assert if_(test_value, true_value, false_value) == expected
 
 
+@pytest.mark.parametrize('test_value', (False, 0, None, 'FALSE'))
+def test_if_without_false_value(test_value):
+    # `is`, since 0 == False
+    assert if_(test_value, 1) is False
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        ('=IF(A1>5,"big")&""', 'FALSE'),
+        ('=IF(A1>5,"big")=FALSE', True),
+        ('=IF(A1>5,"big",)', 0),
+        ('=IF(A1<5,"small")', 'small'),
+    )
+)
+def test_if_without_false_value_formula(formula, expected):
+    wb = Workbook()
+    wb.active['A1'] = 1
+    wb.active['B1'] = formula
+    assert ExcelCompiler(excel=wb).evaluate('Sheet!B1') == expected
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        ('=MIN(IF(A1:A4>2,A1:A4))', 3),
+        ('=MAX(IF(A1:A4>2,-A1:A4))', -3),
+        ('=AVERAGE(IF(A1:A4>2,A1:A4))', 3.5),
+        ('=COUNT(IF(A1:A4>2,1))', 2),
+    )
+)
+def test_if_without_false_value_array_formula(formula, expected):
+    # the FALSE for the other rows is ignored, where a 0 would count
+    wb = Workbook()
+    for row in range(1, 5):
+        wb.active.cell(row, 1, row)
+    wb.active['B1'] = ArrayFormula('B1', formula)
+    assert ExcelCompiler(excel=wb).evaluate('Sheet!B1') == expected
+
+
 @pytest.mark.parametrize(
     'expected, value', (
         (10, (True, 10, True, 20, False, 30)),
@@ -210,10 +250,25 @@ def test_ifs(expected, value):
         (VALUE_ERROR, '3'),
         (VALUE_ERROR, ('1', ('x', 'y'))),
         (VALUE_ERROR, (),),
+        (((False, True), (True, False)), ((True, False), (0, 1))),
+        (((NA_ERROR, VALUE_ERROR), (True, False)), ((NA_ERROR, 'x'), (None, 'true'))),
     )
 )
 def test_not_(expected, test_value):
     assert not_(test_value) == expected
+
+
+def test_not_range():
+    wb = Workbook()
+    ws = wb.active
+    for row, value in enumerate((True, False, True, False, False), start=1):
+        ws.cell(row, 1, value)
+    ws['B1'] = '=SUM(--NOT(A1:A5))'
+    ws['B2'] = '=SUMPRODUCT(--NOT(A1:A5))'
+    ws['B3'] = '=NOT(A1)'
+
+    excel_compiler = ExcelCompiler(excel=wb)
+    assert (3, 3, False) == excel_compiler.evaluate(('Sheet!B1', 'Sheet!B2', 'Sheet!B3'))
 
 
 @pytest.mark.parametrize(
@@ -280,3 +335,37 @@ def test_switch(expected, test_value):
 )
 def test_xor_(expected, test_value):
     assert xor_(*test_value) == expected
+
+
+@pytest.mark.parametrize(
+    'expected, test_value', (
+        (False, (True, True)),
+        (True, (True, False)),
+        (False, (True, False, True)),
+        (True, (1, 0)),
+        (False, (0, 0)),
+        (True, (2.5, ('x', 0))),
+    )
+)
+def test_xor_is_logical(expected, test_value):
+    # Excel returns a logical: 1 and 0 are numbers to ISLOGICAL() and to &
+    assert xor_(*test_value) is expected
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        ('=XOR(TRUE,FALSE)', True),
+        ('=XOR(TRUE,TRUE)', False),
+        ('=XOR(TRUE,FALSE)&""', 'TRUE'),
+        ('=XOR(TRUE,TRUE)&""', 'FALSE'),
+        ('=ISLOGICAL(XOR(TRUE,FALSE))', True),
+        ('=ISLOGICAL(XOR(1,1))', True),
+    )
+)
+def test_xor_in_formula(formula, expected):
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'] = formula
+    result = ExcelCompiler(excel=wb).evaluate(f'{ws.title}!A1')
+    assert result == expected
+    assert type(result) is type(expected)

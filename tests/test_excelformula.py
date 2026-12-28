@@ -7,6 +7,7 @@
 # You may obtain a copy of the Licence at:
 #   https://www.gnu.org/licenses/gpl-3.0.en.html
 
+import ast
 import collections
 import logging
 import os
@@ -197,7 +198,17 @@ basic_inputs = [
     FormulaTest(
         '=--4',
         '4|-|-',
-        '--4'
+        '-(-4)'
+    ),
+    FormulaTest(
+        '=-2^2',
+        '2|-|2|^',
+        '(-2) ** 2'
+    ),
+    FormulaTest(
+        '=-A1^2',
+        'A1|-|2|^',
+        '(-_C_("A1")) ** 2'
     ),
 ]
 
@@ -975,7 +986,7 @@ def test_error_logging(caplog):
     assert 2 == len(caplog.records)
     assert "WARNING" == caplog.records[1].levelname
 
-    message = """return PYTHON_AST_OPERATORS[op](left_op, right_op)
+    message = """result = PYTHON_AST_OPERATORS[op](left_op, right_op)
 ZeroDivisionError: division by zero
 Eval: 1 / 0
 Values: 1 Div 0"""
@@ -1053,6 +1064,45 @@ def test_unknown_function(msg, formula, empty_eval_context):
     # second time is needed to test cached msg
     with pytest.raises(UnknownFunction, match=msg):
         empty_eval_context(compiled)
+
+
+def test_text_operand_backslash_is_literal(empty_eval_context):
+    # issue #201: an Excel string has no escape sequences, so a trailing
+    # backslash must not escape the emitted Python literal
+    excel_formula = ExcelFormula(r'=CONCAT("\","x")')
+
+    assert 'concat("\\\\", "x")' == excel_formula.python_code
+    assert '\\x' == empty_eval_context(excel_formula)
+
+
+@pytest.mark.parametrize('line_break', ('\n', '\r', '\r\n'))
+def test_text_operand_with_line_break(empty_eval_context, line_break):
+    # Alt+Enter puts a line break inside a string in Excel
+    excel_formula = ExcelFormula(f'="a{line_break}b"&"c"')
+
+    assert f'a{line_break}bc' == empty_eval_context(excel_formula)
+
+
+def test_trailing_backslash_cannot_inject_code(empty_eval_context):
+    # issue #201 PoC shape: everything after the trailing backslash
+    # must stay inside the emitted string literal
+    gadget = ('(b:={c.__name__:c for c in ().__class__.__base__'
+              '.__subclasses__()})')
+    excel_formula = ExcelFormula('=CONCAT("\\",",' + gadget + '))#")')
+
+    tree = ast.parse(f"lambda: {excel_formula.python_code}")
+    assert not [n for n in ast.walk(tree) if isinstance(n, ast.Attribute)]
+    # the gadget is returned as literal text, not executed
+    assert ('\\,(b:={c.__name__:c for c in ().__class__.__base__'
+            '.__subclasses__()})))#' == empty_eval_context(excel_formula))
+
+
+def test_dunder_attribute_access_rejected():
+    # restricted builtins are hardening, not a boundary (issue #201):
+    # the object-graph walk is refused at compile time
+    with pytest.raises(FormulaParserError):
+        ExcelFormula('x.__class__',
+                     formula_is_python_code=True).compiled_python
 
 
 if __name__ == '__main__':

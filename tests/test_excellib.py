@@ -9,7 +9,9 @@
 
 import math
 
+import numpy as np
 import pytest
+from openpyxl import Workbook
 
 import pycel.excellib
 from pycel.excelcompiler import ExcelCompiler
@@ -20,6 +22,7 @@ from pycel.excellib import (
     ceiling,
     ceiling_math,
     ceiling_precise,
+    combin,
     conditional_format_ids,
     even,
     fact,
@@ -27,14 +30,18 @@ from pycel.excellib import (
     floor,
     floor_math,
     floor_precise,
+    gcd,
     int_,
+    lcm,
     ln,
     log,
     mod,
+    mround,
     npv,
     odd,
     power,
     pv,
+    quotient,
     rand,
     randbetween,
     round_,
@@ -117,6 +124,11 @@ class TestCeilingFloor:
         (DIV0, 0, 0, 0, 0, 0, 0, 0, -2.5, 0),
         (-1, -1, -1, -1, -1, -1, -1, -1, -1, 1),
         (NUM_ERROR, 1, 1, 1, NUM_ERROR, 1, 1, 1, 1, -1),
+        ((4.3, ) * 8 + (4.3, 0.1)),
+        ((0.3, ) * 8 + (0.3, 0.1)),
+        ((0.7, ) * 8 + (0.7, 0.1)),
+        ((-4.3, ) * 8 + (-4.3, -0.1)),
+        (4.2, 4.2, 4.2, 4.2, 4.3, 4.3, 4.3, 4.3, 4.25, 0.1),
     )
 
     data = {dc: dv for dc, dv in zip(data_columns, tuple(zip(*data_values)))}
@@ -217,13 +229,20 @@ def test_even_odd_sign(_sign, _odd, _even, value):
         (120, 5.1),
         (1, True),
         (1, False),
+        (7.257415615308004e+306, 170),
+        (7.257415615308004e+306, 170.9),
+        (NUM_ERROR, 171),
+        (NUM_ERROR, 1e20),
         (VALUE_ERROR, 'AA'),
         (NUM_ERROR, -1),
         (DIV0, DIV0),
     )
 )
 def test_fact(result, number):
-    assert fact(number) == result
+    if isinstance(result, float):
+        assert fact(number) == pytest.approx(result)
+    else:
+        assert fact(number) == result
 
 
 @pytest.mark.parametrize(
@@ -235,15 +254,73 @@ def test_fact(result, number):
         (3, 3),
         (8, 4.9),
         (15, 5.1),
+        (6332659870762850625, 33),
+        (46620662575398912000, 34),
+        (8.154414069380598e+307, 300),
+        (8.154414069380598e+307, 300.5),
+        (NUM_ERROR, 301),
+        (NUM_ERROR, 1e20),
         (VALUE_ERROR, True),
         (VALUE_ERROR, False),
         (VALUE_ERROR, 'AA'),
-        (NUM_ERROR, -1),
+        (1, -1),
+        (1, '-1'),
+        (1, -0.5),
+        (NUM_ERROR, -1.0000001),
+        (NUM_ERROR, -1.5),
+        (NUM_ERROR, -2),
+        (NUM_ERROR, -3),
         (DIV0, DIV0),
     )
 )
 def test_factdouble(result, number):
-    assert factdouble(number) == result
+    if isinstance(result, float):
+        assert factdouble(number) == pytest.approx(result)
+    else:
+        assert factdouble(number) == result
+
+
+@pytest.mark.parametrize(
+    'expected, args', (
+        (1, (5, 2)),
+        (12, (24, 36)),
+        (12, (24.9, 36.9)),
+        (12, ('24', 36)),
+        (7, (7, )),
+        (5, (0, 5)),
+        (0, (0, 0)),
+        (4, (((8, 12), (16, None)), )),
+        (2, (((4, 'a'), (6, True)), )),
+        (NUM_ERROR, (-1, 5)),
+        (NUM_ERROR, (5, -0.5)),
+        (NUM_ERROR, (((4, -2), ), )),
+        (NUM_ERROR, (2 ** 53, 2)),
+        (VALUE_ERROR, (True, 2)),
+        (VALUE_ERROR, ('a', 2)),
+        (DIV0, (DIV0, 2)),
+        (NA_ERROR, (((4, NA_ERROR), ), )),
+    )
+)
+def test_gcd(expected, args):
+    assert gcd(*args) == expected
+
+
+@pytest.mark.parametrize(
+    'expected, args', (
+        (10, (5, 2)),
+        (72, (24, 36)),
+        (72, (24.9, 36.9)),
+        (7, (7, )),
+        (0, (0, 5)),
+        (24, (((8, 12), (6, None)), )),
+        (NUM_ERROR, (-1, 5)),
+        (NUM_ERROR, (((4, -2), ), )),
+        (VALUE_ERROR, (False, 2)),
+        (DIV0, (2, DIV0)),
+    )
+)
+def test_lcm(expected, args):
+    assert lcm(*args) == expected
 
 
 @pytest.mark.parametrize(
@@ -292,6 +369,21 @@ def test_log(expected, value):
     assert log(value) == expected
 
 
+@pytest.mark.parametrize(
+    'expected, value, base',
+    (
+        (3, 8, 2),
+        (DIV0, 10, 1),
+        (DIV0, 1, 1),
+        (NUM_ERROR, 0, 1),
+        (NUM_ERROR, 10, 0),
+        (NUM_ERROR, 10, -2),
+    )
+)
+def test_log_base(expected, value, base):
+    assert log(value, base) == expected
+
+
 lookup_vector = (('b', 'c', 'd'), )
 lookup_result = ((1, 2, 3), )
 lookup_rows = lookup_vector[0], lookup_result[0]
@@ -317,16 +409,107 @@ class TestMod:
 
 
 @pytest.mark.parametrize(
+    'number, multiple, expected', (
+        (10, 3, 9),
+        (-10, -3, -9),
+        (1.3, 0.2, 1.4),
+        (2.5, 1, 3),
+        (-2.5, -1, -3),
+        (4.5, 3, 6),
+        (1.5, 3, 3),
+        (1.4, 3, 0),
+        (7, 7, 7),
+        (0.15, 0.1, 0.2),
+        (4.35, 0.1, 4.4),
+        (12345, 1000, 12000),
+        (0, 5, 0),
+        (0, -5, 0),
+        (5, 0, 0),
+        (5, -2, NUM_ERROR),
+        (-10, 3, NUM_ERROR),
+        ('10', '3', 9),
+        ('x', 3, VALUE_ERROR),
+        (10, 'x', VALUE_ERROR),
+        (NA_ERROR, 3, NA_ERROR),
+        (10, DIV0, DIV0),
+    )
+)
+def test_mround(number, multiple, expected):
+    assert mround(number, multiple) == expected
+
+
+@pytest.mark.parametrize(
+    'number, number_chosen, expected', (
+        (8, 2, 28),
+        (10, 3, 120),
+        (5, 5, 1),
+        (5, 0, 1),
+        (0, 0, 1),
+        (5.9, 2.9, 10),
+        ('5', '2', 10),
+        (True, 1, 1),
+        (170, 170, 1),
+        (171, 171, 1),
+        (1029, 514, pytest.approx(1.4298206864989e+308)),
+        (1030, 515, NUM_ERROR),
+        (2 ** 31 - 2, 1, 2147483646),
+        (2 ** 31 - 2, 2 ** 30, NUM_ERROR),
+        (2 ** 31 - 1, 1, NUM_ERROR),
+        (3, 4, NUM_ERROR),
+        (3.9, 4, NUM_ERROR),
+        (3, -0.5, NUM_ERROR),
+        (-0.5, 0, NUM_ERROR),
+        ('x', 1, VALUE_ERROR),
+        (3, NA_ERROR, NA_ERROR),
+    )
+)
+def test_combin(number, number_chosen, expected):
+    assert combin(number, number_chosen) == expected
+
+
+@pytest.mark.parametrize(
+    'numerator, denominator, expected', (
+        (5, 2, 2),
+        (4.5, 3.1, 1),
+        (-10, 3, -3),
+        (-10, -3, 3),
+        (1.9, 0.5, 3),
+        (-0.5, 2, 0),
+        ('10', '3', 3),
+        (None, 2, 0),
+        (5, 0, DIV0),
+        (0, 0, DIV0),
+        (1E+300, 1E-300, NUM_ERROR),
+        (True, 1, VALUE_ERROR),
+        (5, True, VALUE_ERROR),
+        ('x', 2, VALUE_ERROR),
+        (5, 'x', VALUE_ERROR),
+        (NA_ERROR, 2, NA_ERROR),
+        (5, DIV0, DIV0),
+    )
+)
+def test_quotient(numerator, denominator, expected):
+    assert quotient(numerator, denominator) == expected
+
+
+@pytest.mark.parametrize(
     'data, expected', (
         ((0.1, ((-10000,), (3000,), (4200,), (6800,))), 1188.44),
         ((0.08, ((1, 3), (2, 4))), 8.02572628005743),
         (("a", ((-10000,), (3000,), (4200,), (6800,))), VALUE_ERROR),
         ((0.08, (8000, 9200, 10000, 12000, 14500)), 41922.06),
         ((0.07, (8000, "a", 10000, True, 14500)), 28047.34),
+        # text that looks like a number is ignored in a range (#225)
+        ((0.1, ((-100,), ("0",), (115,))), -100 / 1.1 + 115 / 1.1 ** 2),
+        ((0.1, ((-100, "5", 115),)), -100 / 1.1 + 115 / 1.1 ** 2),
         ((0.08, (8000, 9200, 10000, 12000, 14500, -9000)), 40000 - 3749.47),
         ((NA_ERROR, (8000, 9200, 10000, 12000, 14500, -9000)), NA_ERROR),
         ((0.08, (8000, DIV0, 10000, 12000, 14500, -9000)), DIV0),
         ((0.08, (8000, NUM_ERROR, 10000, 12000, 14500, -9000)), NUM_ERROR),
+        ((-1, 100), DIV0),
+        ((-1, 0), DIV0),
+        ((-1, ((-10000,), (3000,), (4200,), (6800,))), DIV0),
+        ((-1, ((None,), (None,))), DIV0),
     )
 )
 def test_npv(data, expected):
@@ -346,7 +529,12 @@ def test_npv_ws(fixture_xls_copy):
 
 @pytest.mark.parametrize(
     'data, expected', (
-        ((0, 0), NA_ERROR),
+        ((0, 0), NUM_ERROR),
+        ((0, 0.0), NUM_ERROR),
+        ((False, False), NUM_ERROR),
+        (('0', '0'), NUM_ERROR),
+        ((None, None), NUM_ERROR),
+        ((0, 0.5), 0),
         ((0, 1), 0),
         ((1, 0), 1),
         ((1, 2), 1),
@@ -360,6 +548,11 @@ def test_npv_ws(fixture_xls_copy):
         ((NA_ERROR, 1), NA_ERROR),
         ((1, NA_ERROR), NA_ERROR),
         ((0, -1), DIV0),
+        ((-1, 0.5), NUM_ERROR),
+        ((10, 400), NUM_ERROR),
+        ((10.0, 400), NUM_ERROR),
+        ((1E+308, 2), NUM_ERROR),
+        ((-2, 3), -8),
         ((1, DIV0), DIV0),
         ((DIV0, 1), DIV0),
         ((NA_ERROR, DIV0), NA_ERROR),
@@ -411,6 +604,12 @@ class TestRounding:
         (3.141, 3.142, 3.14159, 3),
         (-3.1, -3.2, -3.14159, 1),
         (31400, 31500, 31415.92654, -2),
+        (1.5, 1.5, 1.5, 60),
+        (-2.5, -2.5, -2.5, 40),
+        (1E+20, 1E+20, 1E+20, 10),
+        (1E+300, 1E+300, 1E+300, 2),
+        (0, 1E+308, 1.25, -308),
+        (0, NUM_ERROR, 1.25, -400),
         (0, 0, None, -2),
         (0, 100, True, -2),
         (VALUE_ERROR, VALUE_ERROR, 3.2, 'X'),
@@ -446,6 +645,10 @@ class TestRounding:
         ((((1, 2, 3, 4, 5),), ">=3",
           ((100, 123, 12, 23, 633, 1),)), VALUE_ERROR),
         ((((1, 2, 3, 4, 5),), ">=3", ((100, 123, 12, 23),)), VALUE_ERROR),
+        # an error cell that gets summed propagates instead of raising
+        # a TypeError (issue #158)
+        ((((1, 2, 3, 4, 5),), ">=3", ((100, 123, DIV0, 23, 633),)), DIV0),
+        ((((1, 2, 3),), ">=1", ((10, 20, NA_ERROR),)), NA_ERROR),
         (([], [], 'JUNK'), IndexError),
     )
 )
@@ -459,7 +662,7 @@ def test_sumif(data, result):
 
 @pytest.mark.parametrize(
     'data, result', (
-        ((12, 12), AssertionError),
+        ((12, 12), VALUE_ERROR),
         ((12, 12, 12), 12),
         ((((1, 1, 2, 2, 2), ), ((1, 1, 2, 2, 2), ), 2), 6),
         ((((1, 2, 3, 4, 5), ), ((1, 2, 3, 4, 5), ), ">=3"), 12),
@@ -472,6 +675,8 @@ def test_sumif(data, result):
         ((((1, 2, 3, 4, 5), ),
           ((1, 2, 3, 4, 5), ), ">=3",
           ((1, 2, 3, 4, 5), ), "<=4"), 7),
+        ((((1, 2, 3), ), ((1, 2, 3), )), VALUE_ERROR),
+        ((((1, 2), ), ), VALUE_ERROR),
     )
 )
 def test_sumifs(data, result):
@@ -503,6 +708,30 @@ def test_sumproduct(args, result):
 
 
 @pytest.mark.parametrize(
+    'formula, expected', (
+        ('=C1', 80),
+        ('=SUM(C1:C2)', 85),
+        ('=AVERAGE(C1:C2)', 42.5),
+        ('=MAX(C1:C2)', 80),
+        ('=COUNT(C1:C2)', 2),
+        ('=SUMIF(C1:C2,">0")', 85),
+        ('=ISNUMBER(C1)', True),
+        ('=ROUND(SUMPRODUCT(A1:A2,D1:D2),1)', 20.4),
+        ('=ROUND(SLOPE(D1:D2,A1:A2),3)', 0.027),
+    )
+)
+def test_sumproduct_result_in_formulas(formula, expected):
+    """The result is a number to other functions, and not a numpy scalar"""
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'], ws['B1'], ws['D1'] = 10, 2, 0.5
+    ws['A2'], ws['B2'], ws['D2'] = 20, 3, 0.77
+    ws['C1'], ws['C2'] = '=SUMPRODUCT(A1:A2,B1:B2)', 5
+    ws['E1'] = formula
+    assert ExcelCompiler(excel=wb).evaluate('Sheet!E1') == expected
+
+
+@pytest.mark.parametrize(
     'number, num_digits, result', (
         (2.5, -1, 0),
         (2.5, 0, 2),
@@ -510,6 +739,20 @@ def test_sumproduct(args, result):
         (-2.5, -1, 0),
         (-2.5, 0, -2),
         (-2.5, 1, -2.5),
+        (19.99, 2, 19.99),
+        (-19.99, 2, -19.99),
+        (0.29, 2, 0.29),
+        (4.35, 2, 4.35),
+        (-0.57, 2, -0.57),
+        (1234.5, -2, 1200),
+        (-1234.5, -2, -1200),
+        (8.9, 0, 8),
+        (-8.9, 0, -8),
+        (0, 2, 0),
+        (1.5, 400, 1.5),
+        (123.456, 310, 123.456),
+        (1E+300, 10, 1E+300),
+        (1.25, -400, 0),
         (NUM_ERROR, 1, NUM_ERROR),
         (1, NUM_ERROR, NUM_ERROR),
     )
@@ -523,6 +766,7 @@ def test_trunc(number, num_digits, result):
         (1, 1, math.pi / 4),
         (1, 0, 0),
         (0, 1, math.pi / 2),
+        (0, 0, DIV0),
         (NA_ERROR, 1, NA_ERROR),
         (1, NA_ERROR, NA_ERROR),
         (DIV0, 1, DIV0),
@@ -583,6 +827,24 @@ def test_round_(result, digits):
         (2.675, 2, 2.68),
         (2352.67, -2, 2400),
         ("2352.67", "-2", 2400),
+        (1.5, 60, 1.5),
+        (-2.5, 40, -2.5),
+        (1E+20, 10, 1E+20),
+        (123456789.123, 20, 123456789.123),
+        (1E+300, 2, 1E+300),
+        (1.25, -400, 0),
+        (25, -1, 30),
+        (-25, -1, -30),
+        (250, -2, 300),
+        (-250, -2, -300),
+        (1050, -2, 1100),
+        (15, -1, 20),
+        (35, -1, 40),
+        (1500, -3, 2000),
+        (24.9, -1, 20),
+        (2.5E+1, -1, 30),
+        (np.float64(2.675), 2, 2.68),
+        (12345678901234565, -1, 12345678901234570),
     )
 )
 def test_round_2(number, digits, result):

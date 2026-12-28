@@ -11,11 +11,12 @@
 Python equivalents of Statistics Excel functions
 """
 import math
+import sys
 from heapq import nlargest, nsmallest
 
 import numpy as np
 
-from pycel.excellib import _numerics
+from pycel.excellib import _numerics, _valid_choice
 from pycel.excelutil import (
     coerce_to_number,
     DIV0,
@@ -31,6 +32,7 @@ from pycel.excelutil import (
 )
 from pycel.lib.function_helpers import (
     excel_helper,
+    excel_math_func,
 )
 
 
@@ -107,6 +109,8 @@ def averageifs(average_range, *args):
         return coords
 
     data = _numerics((average_range[r][c] for r, c in coords), keep_bools=True)
+    if isinstance(data, str):
+        return data
     if len(data) == 0:
         return DIV0
     return sum(data) / len(data)
@@ -402,7 +406,8 @@ def linest_helper(Y, X=None, const=True, stats=False):
 
     :param Y: Vector of output data
     :param X: Input Data
-    :param const: force the intercept to zero
+    :param const: if True (the default), fit the intercept normally.
+        If False, force the intercept to zero.
     :param stats: Out extended statistics
     :return:  numpy.linalg.lstsq
         https://numpy.org/doc/stable/reference/generated/numpy.linalg.lstsq.html
@@ -552,17 +557,36 @@ def maxifs(max_range, *args):
         if isinstance(coords, str):
             return coords
 
-        return max(_numerics(
+        data = _numerics(
             (max_range[r][c] for r, c in coords),
             keep_bools=True
-        ))
+        )
+        # _numerics returns the first error code found in the range
+        if isinstance(data, str):
+            return data
+
+        return max(data)
     except ValueError:
         return 0
 
 
-# def median(value):
+def median(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   median-function-d0916313-4753-414c-8537-ce85bdd967d2
+    data = _numerics(*args)
+
+    # A returned string is an error code
+    if isinstance(data, str):
+        return data
+
+    if not data:
+        return NUM_ERROR
+
+    data = sorted(data)
+    middle = len(data) // 2
+    if len(data) % 2:
+        return data[middle]
+    return (data[middle - 1] + data[middle]) / 2
 
 
 def min_(*args):
@@ -594,10 +618,15 @@ def minifs(min_range, *args):
         if isinstance(coords, str):
             return coords
 
-        return min(_numerics(
+        data = _numerics(
             (min_range[r][c] for r, c in coords),
             keep_bools=True
-        ))
+        )
+        # _numerics returns the first error code found in the range
+        if isinstance(data, str):
+            return data
+
+        return min(data)
     except ValueError:
         return 0
 
@@ -622,24 +651,133 @@ def minifs(min_range, *args):
     #   negbinom-dist-function-c8239f89-c2d0-45bd-b6af-172e570f8599
 
 
-# def norm.dist(value):
+@excel_math_func
+def norm_dist(x, mean, standard_dev, cumulative):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   norm-dist-function-edb1cc14-a21c-4e53-839d-8082074c9f8d
+    if standard_dev <= 0:
+        return NUM_ERROR
+    z = (x - mean) / standard_dev
+    if cumulative:
+        return _std_norm_cdf(z)
+    return _std_norm_pdf(z) / standard_dev
 
 
-# def norminv(value):
+def _std_norm_cdf(z):
+    # erfc keeps the digits of a small lower tail, where 1 + erf(x) cancels
+    return 0.5 * math.erfc(-z / math.sqrt(2))
+
+
+def _std_norm_pdf(z):
+    return math.exp(-z * z / 2) / math.sqrt(2 * math.pi)
+
+
+@excel_math_func
+def normdist(x, mean, standard_dev, cumulative):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   normdist-function-126db625-c53e-4591-9a22-c9ff422d6d58
+    return norm_dist(x, mean, standard_dev, cumulative)
+
+
+@excel_math_func
+def norminv(probability, mean, standard_dev):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   norminv-function-87981ab8-2de0-4cb0-b1aa-e21d4cb879b8
+    return norm_inv(probability, mean, standard_dev)
 
 
-# def norm.s.dist(value):
+@excel_math_func
+def norm_inv(probability, mean, standard_dev):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   norm-inv-function-54b30935-fee7-493c-bedb-2278a9db7e13
+    if standard_dev <= 0:
+        return NUM_ERROR
+    z = _std_norm_inv(probability)
+    if z in ERROR_CODES:
+        return z
+    return mean + standard_dev * z
+
+
+# Coefficients of P. J. Acklam's rational approximation of the inverse of the
+# standard normal distribution, relative error below 1.15E-9
+_NORM_INV_A = (-3.969683028665376e+01, 2.209460984245205e+02,
+               -2.759285104469687e+02, 1.383577518672690e+02,
+               -3.066479806614716e+01, 2.506628277459239e+00)
+_NORM_INV_B = (-5.447609879822406e+01, 1.615858368580409e+02,
+               -1.556989798598866e+02, 6.680131188771972e+01,
+               -1.328068155288572e+01)
+_NORM_INV_C = (-7.784894002430293e-03, -3.223964580411365e-01,
+               -2.400758277161838e+00, -2.549732539343734e+00,
+               4.374664141464968e+00, 2.938163982698783e+00)
+_NORM_INV_D = (7.784695709041462e-03, 3.224671290700398e-01,
+               2.445134137142996e+00, 3.754408661907416e+00)
+_NORM_INV_P_LOW = 0.02425
+
+
+def _polynomial(coefficients, x):
+    result = 0
+    for coefficient in coefficients:
+        result = result * x + coefficient
+    return result
+
+
+def _std_norm_inv(probability):
+    if not 0 < probability < 1:
+        return NUM_ERROR
+
+    if probability < _NORM_INV_P_LOW or probability > 1 - _NORM_INV_P_LOW:
+        q = math.sqrt(-2 * math.log(min(probability, 1 - probability)))
+        numerator = _polynomial(_NORM_INV_C, q)
+        z = numerator / (_polynomial(_NORM_INV_D, q) * q + 1)
+        if probability > 0.5:
+            z = -z
+    else:
+        q = probability - 0.5
+        r = q * q
+        numerator = _polynomial(_NORM_INV_A, r) * q
+        z = numerator / (_polynomial(_NORM_INV_B, r) * r + 1)
+
+    # Halley's method on the exact CDF takes the approximation to full
+    # precision; the lower tail of erfc keeps a tiny probability's digits
+    for _ in range(2):
+        density = math.exp(-z * z / 2) / math.sqrt(2 * math.pi)
+        if density == 0:
+            break
+        if z < 0:
+            error = 0.5 * math.erfc(-z / math.sqrt(2)) - probability
+        else:
+            error = (1 - probability) - 0.5 * math.erfc(z / math.sqrt(2))
+        u = error / density
+        z -= u / (1 + z * u / 2)
+    return z
+
+
+@excel_math_func
+def norm_s_dist(z, cumulative):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   norm-s-dist-function-1e787282-3832-4520-a9ae-bd2a8d99ba88
+    return _std_norm_cdf(z) if cumulative else _std_norm_pdf(z)
 
 
-# def norm.s.inv(value):
+@excel_math_func
+def normsdist(z):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   normsdist-function-463369ea-0345-445d-802a-4ff0d6ce7cac
+    return _std_norm_cdf(z)
+
+
+@excel_math_func
+def norm_s_inv(probability):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   norm-s-inv-function-d6d556b4-ab7f-49cd-b526-5a20918452b1
+    return _std_norm_inv(probability)
+
+
+@excel_math_func
+def normsinv(probability):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   normsinv-function-8d1bce66-8e4d-4f3b-967c-30eed61f019d
+    return _std_norm_inv(probability)
 
 
 # def pearson(value):
@@ -667,9 +805,18 @@ def minifs(min_range, *args):
     #   percentrank-inc-function-149592c9-00c0-49ba-86c1-c1f45b80463a
 
 
-# def permut(value):
+@excel_math_func
+def permut(number, number_chosen):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   permut-function-3bd1cb9a-2880-41ab-a197-f246a7a602d3
+    if not _valid_choice(number, number_chosen):
+        return NUM_ERROR
+    result = 1
+    for i in range(int(number_chosen)):
+        result *= int(number) - i
+        if result > sys.float_info.max:
+            return NUM_ERROR
+    return result
 
 
 # def permutationa(value):
@@ -761,14 +908,27 @@ def small(array, k):
     #   standardize-function-81d66554-2d54-40ec-ba83-6437108ee775
 
 
-# def stdev.p(value):
+def _square_root(value):
+    """The square root of a number, an error code is passed on"""
+    return value if isinstance(value, str) else math.sqrt(value)
+
+
+def stdev(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   stdev-function-51fecaaa-231e-4bbb-9230-33650a72c9b0
+    return stdev_s(*args)
+
+
+def stdev_p(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   stdev-p-function-6e917c05-31a0-496f-ade7-4f4e7462f285
+    return _square_root(var_p(*args))
 
 
-# def stdev.s(value):
+def stdev_s(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   stdev-s-function-7d69cf97-0c1f-4acf-be27-f3e83904cc23
+    return _square_root(var_s(*args))
 
 
 # def stdeva(value):
@@ -779,6 +939,12 @@ def small(array, k):
 # def stdevpa(value):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   stdevpa-function-5578d4d6-455a-4308-9991-d405afe2c28c
+
+
+def stdevp(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   stdevp-function-1f7c1c88-1bec-4422-8242-e9f7dc8bb195
+    return stdev_p(*args)
 
 
 # def steyx(value):
@@ -871,19 +1037,55 @@ def trend(Y, X=None, new_X=None, const=None):
     #   t-test-function-d4e08ec3-c545-485f-962e-276f7cbed055
 
 
-# def var.p(value):
+def _variance(args, dof):
+    """The variance of the numbers in args, for a divisor of count - dof"""
+    data = _numerics(*args)
+
+    # A returned string is an error code
+    if isinstance(data, str):
+        return data
+
+    if len(data) <= dof:
+        return DIV0
+
+    try:
+        mean = math.fsum(data) / len(data)
+        deviations = tuple(x - mean for x in data)
+        # the second term makes up for the rounding of the mean
+        sum_of_squares = math.fsum(d ** 2 for d in deviations) - (
+            math.fsum(deviations) ** 2 / len(data))
+        return sum_of_squares / (len(data) - dof)
+    except OverflowError:
+        return NUM_ERROR
+
+
+def var(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   var-function-1f2b7ab2-954d-4e17-ba2c-9e58b15a7da2
+    return var_s(*args)
+
+
+def var_p(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   var-p-function-73d1285c-108c-4843-ba5d-a51f90656f3a
+    return _variance(args, dof=0)
 
 
-# def var.s(value):
+def var_s(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   var-s-function-913633de-136b-449d-813e-65a00b2b990b
+    return _variance(args, dof=1)
 
 
 # def vara(value):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   vara-function-3de77469-fa3a-47b4-85fd-81758a1e1d07
+
+
+def varp(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   varp-function-26a541c4-ecee-464d-a731-bd4c575b1a6b
+    return var_p(*args)
 
 
 # def varpa(value):

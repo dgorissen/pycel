@@ -30,7 +30,10 @@ and this project adheres to `Semantic Versioning <https://semver.org/spec/v2.0.0
 Added
 -----
 
+* Added MEDIAN(), STDEV(), STDEV.S(), STDEV.P(), STDEVP(), VAR(), VAR.S(), VAR.P() and
+  VARP() functions
 * Added SWITCH() function
+* Added ERF() with the optional upper_limit argument
 
 Changed
 -------
@@ -40,7 +43,127 @@ Changed
 Fixed
 -----
 
+* Fixed formulas with a line break inside a string failing to compile
+* Fixed XOR() to return TRUE or FALSE instead of 1 or 0 (=XOR(TRUE,FALSE)&"" is "TRUE")
 * Fixed SUMPRODUCT() for scalar case (thanks @igheorghita)
+* Fixed formulas evaluating to None, and sums over them to 0, in a workbook with iterative
+  calculation on and no saved results, such as one passed as ``ExcelCompiler(excel=workbook)``
+* Fixed ISOWEEKNUM() and WEEKNUM(,21) to return 52 for the serial numbers 0 and 1
+* Fixed TRIM() to strip leading and trailing spaces
+* Fixed small and large numbers joined to text or passed to a text function to
+  be written as Excel does (=0.00001&"" is "0.00001", =1E+20&"" is "1E+20")
+* Fixed ExcelCompiler.value_tree_str() to apply its ``indent`` argument, which was ignored
+* Fixed TEXT() to round .5 ties away from zero, as Excel does (TEXT(2.5,"0") is "3")
+* Fixed TEXT() to round to 15 significant digits first, as Excel does, so that
+  float noise no longer hides a tie (TEXT(0.285,"0%") is "29%")
+* Fixed TEXT() raising IndexError for a number when the format only has a text
+  section (TEXT(1.5,"@")); the number is shown as General, as Excel does
+* Fixed TEXT() to show a space for an unused ``?`` digit placeholder, and for the
+  thousands separator in front of it, instead of a zero (TEXT(1.5,"0.0?") is "1.5 ")
+* Fixed TEXT() to show ``_`` and the character after it as one space, instead of
+  both characters (TEXT(1234,"#,##0_);(#,##0)") is "1,234 ")
+* Fixed TEXT() to show nothing for a format section left empty, such as the
+  negative section of "0;" or the zero section of "0;-0;" (TEXT(-5,"0;") is ""),
+  and to return #VALUE! for a format with more than four sections
+* Fixed TEXT() to leave out a color such as ``[Red]`` or ``[Color10]`` instead of
+  returning #VALUE! (TEXT(-1234.5,"#,##0.00;[Red]-#,##0.00") is "-1,234.50")
+* Fixed TEXT() to read ``General`` as a number format instead of as date codes and
+  letters (TEXT(1.5,"General") is "1.5", TEXT(-2,"General;(General)") is "(2)")
+* Fixed TEXT() to show numbers in scientific notation such as ``0.00E+00`` or
+  ``##0.0E+0`` instead of returning #VALUE! (TEXT(12345.678,"0.00E+00") is "1.23E+04")
+* Fixed TEXT() day names (``ddd``, ``dddd``) before 1900-03-01 to match Excel and
+  WEEKDAY(), which count the non-existent 1900-02-29 (TEXT(1,"dddd") is "Sunday"),
+  and to return #VALUE! for a serial outside the date range (TEXT(-1,"dddd"))
+* Fixed BIN2DEC(), OCT2DEC(), HEX2DEC() and the base to base conversions to
+  return #NUM! for text with a sign, spaces, underscores or a 0x / 0b / 0o prefix,
+  and 0 for empty text, as Excel does
+* Fixed DEC2BIN(), DEC2OCT() and DEC2HEX() to read numeric text such as "1.5",
+  "1,000", "$10" or "(5)" as a number, and the base conversions to return #VALUE!
+  for a places that is TRUE, FALSE or not a number, and #NUM! for a places below 1
+  or above 10 also when the number is negative
+* Fixed arithmetic operators to return #NUM! when the result is not a finite number (=1E+308*10, =10^400, =(-1)^0.5)
+* Fixed =0^0 and POWER(0,0) to return #NUM!, as Excel does, instead of 1 and #N/A
+* Fixed FIND() to return #VALUE! for start_num out of range, and to truncate fractional start_num
+* Fixed COUNTIF()/COUNTIFS() wildcard criteria to only match text cells instead
+  of raising AttributeError on numeric or boolean cells (#160)
+* Fixed COUNTIF(), SUMIF() and the other criteria functions to keep numbers and
+  logical values apart, as Excel does: the criteria 1 or ">0" does not take a cell
+  with TRUE, and the criteria TRUE does not take a cell with 1
+* Fixed ``<>`` criteria with a wildcard, such as "<>a*", in COUNTIF(), SUMIFS() and
+  the other criteria functions, which took the wildcard as a plain character
+* Fixed SUMIFS()/AVERAGEIFS()/COUNTIFS()/MAXIFS()/MINIFS() to return #VALUE!
+  for unpaired or missing criteria arguments instead of raising AssertionError
+  (which is stripped under ``python -O``)
+* Fixed SUMIFS()/AVERAGEIFS()/MAXIFS()/MINIFS() to propagate error cells found
+  in the aggregated range instead of raising TypeError or returning 0 (#158)
+* Fixed the comparison operators to compare numbers at 15 significant digits,
+  as Excel does, so ``=0.1+0.2=0.3`` is TRUE
+* Fixed SUMIFS()/COUNTIF()/COUNTIFS() and the other criteria functions to
+  match a date written as text in the criteria, such as ">=3/15/2024"
+* Fixed MATCH() to ignore empty cells in the lookup array, which corrupted the
+  binary search for match_type 1 (#148)
+* Fixed approximate matches in LOOKUP(), MATCH(), VLOOKUP() and HLOOKUP() to ignore
+  errors and values of another type than the lookup value, which corrupted the
+  binary search (=LOOKUP(2,1/(A1:A8="x"),B1:B8), =MATCH(1E+306,A1:A8))
+* Fixed INDEX(), VLOOKUP() and HLOOKUP() to round a fractional row or column number
+  down, as Excel does, instead of raising TypeError (=INDEX(A1:A8,5/2))
+* Fixed OFFSET() to drop the fraction of rows, cols, height and width, as Excel
+  does, instead of raising ValueError (=OFFSET(A1,3/2,0) is A2)
+* Fixed validate_serialized() printing the same value twice in mismatch reports
+* Fixed MATCH() with match_type 0 or -1, and an exact VLOOKUP() or HLOOKUP(), to
+  skip empty cells, which compared as the number 0 (=MATCH(0,A1:A3,0) with A1 empty)
+* Fixed the date functions to return #NUM! for dates after 9999-12-31, instead of
+  a number or an exception, and WORKDAY() to stop there instead of hanging
+  (WORKDAY(1,1E+20) is #NUM!)
+* Fixed EDATE() month-end clamping, and fractional months and out-of-range results in EDATE() and EOMONTH()
+* Fixed NPV() to return #DIV/0! for a rate of -1
+* Fixed NPV() to ignore text in a range or array, including text that looks
+  like a number, as Excel does (#225)
+* Fixed YEARFRAC() basis 1 for a span of exactly one year that includes
+  29 Feb, which returned 1.00137 instead of 1 (#224)
+* Fixed NOT() to work element-wise on ranges and arrays
+* Fixed IF() to return FALSE instead of 0 when the condition is false and there is
+  no third argument (=IF(1>5,"big")&"" is "FALSE")
+* Fixed SUM(), MAX(), MIN(), AVERAGE(), COUNT(), NPV(), LARGE() and SMALL() to count a
+  TRUE or FALSE that is typed or computed as an argument, as Excel does (=MAX(FALSE,-5)
+  is 0, and so is =MAX(IF(A1>5,1),-5) when A1 is 1). A logical that comes from a cell
+  or a range is still ignored (=MAX(A1,-5) is -5 when A1 is FALSE)
+* Fixed RIGHT() to return an empty string for num_chars between 0 and 1
+* Fixed FACT() and FACTDOUBLE() to return #NUM! when the result overflows a
+  double, and FACTDOUBLE() to stop wrapping around in int64 from 34
+* Fixed FACTDOUBLE() to return 1 from -1 up to 0 instead of #NUM!, as Excel does
+  (FACTDOUBLE(-1) is 1, FACTDOUBLE(-1.5) is #NUM!)
+* Fixed ROUND(), ROUNDDOWN() and ROUNDUP() raising decimal.InvalidOperation
+  for a large num_digits (ROUND(1E+20,10)), and ROUNDUP() returning inf
+  instead of #NUM! when the result overflows
+* Fixed BITLSHIFT() and BITRSHIFT() returning numbers past 48 bits instead of
+  #NUM! (BITLSHIFT(3,47)), #NUM! for 0 with a shift past 53, and a number
+  instead of 0 for a left shift of 49 to 53, all as Excel does
+* Fixed text that only Python reads as a number (``nan``, ``inf``, ``1_000``)
+  being used as a number by operators, VALUE() and number arguments, which
+  gave nan or inf, or raised OverflowError in LEFT(), instead of #VALUE!
+* Fixed operators and number arguments to read text such as ``1,000``, ``12%``
+  and ``-$12.50`` as a number like VALUE() and Excel do (="1,000"+1 is 1001),
+  and VALUE() to return #VALUE! for ``0,000`` and for a currency sign with a
+  percent sign (``$5%``), as Excel does
+* Fixed ROUND() to round a tie away from zero for a negative num_digits
+  (ROUND(25,-1) is 30, not 20), as Excel does
+* Fixed TRUNC() dropping the last kept digit (TRUNC(19.99,2) is 19.99, not
+  19.98) and raising OverflowError for a large num_digits (TRUNC(1.5,400))
+* Fixed SUMPRODUCT() of whole numbers being ignored by SUM(), AVERAGE(), MAX(),
+  COUNT(), SUMIF() and ISNUMBER(), because the result was a numpy integer
+* Fixed ROUND(), ROUNDUP(), ROUNDDOWN() and TRUNC() raising decimal.InvalidOperation
+  with numpy 2 for the result of SUMPRODUCT(), SLOPE(), INTERCEPT(), FORECAST(),
+  TREND() or LINEST()
+
+Security
+--------
+
+* Fixed CVE-2024-53924 / GHSA-pw67-xjhq-389w: a crafted formula in an
+  untrusted workbook could execute arbitrary Python, because compiled
+  formulas were ``exec``'d with the full set of Python builtins available.
+  The compiled-formula namespace now exposes only a small allowlist of safe
+  builtins (#165).
 
 
 [1.0b30] - 2021-10-13
@@ -83,6 +206,7 @@ Added
 -----
 
 * Added CHOOSE() function
+* Added COMBIN(), PERMUT() and QUOTIENT() functions
 * Added FORECAST() function
 * Added INTERCEPT() function
 * Added IFNA() function

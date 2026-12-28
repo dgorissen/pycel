@@ -10,6 +10,7 @@
 """
 Python equivalents of Lookup and Reference library functions
 """
+import math
 from bisect import bisect_right
 
 import numpy as np
@@ -27,6 +28,7 @@ from pycel.excelutil import (
     MAX_ROW,
     NA_ERROR,
     REF_ERROR,
+    type_cmp_value,
     VALUE_ERROR,
 )
 from pycel.lib.function_helpers import (
@@ -91,23 +93,24 @@ def _match(lookup_value, lookup_array, match_type=1):
     lookup_value = ExcelCmp(lookup_value)
 
     if match_type == 1:
-        # Use a binary search to speed it up.  Excel seems to do this as it
-        # would explain the results seen when doing out of order searches.
-        lo = 0
-        while lo < len(lookup_array) and lookup_array[lo] is None:
-            lo += 1
+        # Excel ignores empty cells and values of another type than the lookup
+        # value, such as the errors in =LOOKUP(2,1/(A1:A8="x"),B1:B8). They
+        # cannot be ordered with the other values, so leaving them in place
+        # corrupts the binary search
+        positions = tuple(
+            i for i, value in enumerate(lookup_array, 1)
+            if value is not None and
+            type_cmp_value(value)[0] == lookup_value.cmp_type)
+        values = tuple(lookup_array[i - 1] for i in positions)
 
-        hi = len(lookup_array)
-        while hi > 0 and lookup_array[hi - 1] is None:
-            hi -= 1
+        # Use a binary search to speed it up.  Excel seems to do this
+        # as it would explain the results seen when doing out of order
+        # searches.
+        result = bisect_right(values, lookup_value)
+        if result:
+            return positions[result - 1]
 
-        result = bisect_right(lookup_array, lookup_value, lo=lo, hi=hi)
-        while result and lookup_value.cmp_type != ExcelCmp(
-                lookup_array[result - 1]).cmp_type:
-            result -= 1
-        if result == 0 or lookup_array[result - 1] is None:
-            result = NA_ERROR
-        return result
+        return NA_ERROR
 
     result = [NA_ERROR]
 
@@ -133,6 +136,9 @@ def _match(lookup_value, lookup_array, match_type=1):
             return val == lookup_value
 
     for i, value in enumerate(lookup_array, 1):
+        if value is None and match_type <= 0:
+            # Excel does not match an empty cell, which would compare as 0
+            continue
         if value not in ERROR_CODES:
             value = ExcelCmp(value)
             if value.cmp_type == lookup_value.cmp_type and compare(i, value):
@@ -200,7 +206,7 @@ def hlookup(lookup_value, table_array, row_index_num, range_lookup=True):
 
     :param lookup_value: value to match (value or cell reference)
     :param table_array: range of cells being searched.
-    :param row_index_num: column number to return
+    :param row_index_num: row number to return
     :param range_lookup: True, assumes sorted, finds nearest. False: find exact
     :return: #N/A if not found else value
     """
@@ -210,6 +216,7 @@ def hlookup(lookup_value, table_array, row_index_num, range_lookup=True):
     if not list_like(table_array):
         return NA_ERROR
 
+    row_index_num = math.floor(row_index_num)
     if row_index_num <= 0:
         return VALUE_ERROR
 
@@ -250,6 +257,10 @@ def index(array, row_num, col_num=None):
         ref_addr = array[0][0].address_at_offset
     else:
         ref_addr = None
+
+    # Excel rounds down, so -0.5 is an error and not row or column 0
+    row_num = row_num and math.floor(row_num)
+    col_num = col_num and math.floor(col_num)
 
     def array_data(row, col):
         if ref_addr:
@@ -398,6 +409,10 @@ def offset(reference, row_inc, col_inc, height=None, width=None):
     if width is None:
         width = base_addr.size.width
 
+    # Excel drops the fraction of each number, so -0.5 is 0 and not -1
+    row_inc, col_inc, height, width = (
+        int(n) for n in (row_inc, col_inc, height, width))
+
     new_row = base_addr.row + row_inc
     end_row = new_row + height - 1
     new_col = base_addr.col_idx + col_inc
@@ -482,6 +497,7 @@ def vlookup(lookup_value, table_array, col_index_num, range_lookup=True):
     if not list_like(table_array):
         return NA_ERROR
 
+    col_index_num = math.floor(col_index_num)
     if col_index_num <= 0:
         return '#VALUE!'
 

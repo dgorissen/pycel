@@ -10,7 +10,15 @@
 import pytest
 
 import pycel.lib.engineering
-from pycel.excelutil import coerce_to_number, DIV0, ERROR_CODES, NUM_ERROR, VALUE_ERROR
+from pycel.excelutil import (
+    coerce_to_number,
+    DIV0,
+    EMPTY,
+    ERROR_CODES,
+    NA_ERROR,
+    NUM_ERROR,
+    VALUE_ERROR,
+)
 from pycel.lib import engineering
 from pycel.lib.engineering import (
     bitand,
@@ -18,6 +26,7 @@ from pycel.lib.engineering import (
     bitor,
     bitrshift,
     bitxor,
+    erf,
 )
 from pycel.lib.function_helpers import load_to_test_module
 
@@ -73,6 +82,38 @@ def test_base2dec(value, base, expected):
     assert compare_result(expected, mapped[base](value))
 
 
+@pytest.mark.parametrize(
+    'value, base, expected', (
+        ('', 2, 0),
+        ('', 8, 0),
+        ('', 16, 0),
+        ('0x1F', 16, '#NUM!'),
+        ('0X1F', 16, '#NUM!'),
+        ('0b101', 2, '#NUM!'),
+        ('0o17', 8, '#NUM!'),
+        (' 1F', 16, '#NUM!'),
+        ('1F ', 16, '#NUM!'),
+        ('\t1', 2, '#NUM!'),
+        ('+10', 8, '#NUM!'),
+        ('-1', 16, '#NUM!'),
+        ('1_0', 2, '#NUM!'),
+        ('1_0', 16, '#NUM!'),
+        ('\u0661', 16, '#NUM!'),
+        ('ff', 16, 255),
+    )
+)
+def test_base2dec_digits_only(value, base, expected):
+    # Python's int() takes a sign, spaces, underscores, a 0x / 0b / 0o
+    # prefix and non ASCII digits, Excel takes only the base's digits
+    assert compare_result(expected, engineering._base2dec(value, base))
+    for base_out in (2, 8, 16):
+        expected_out = expected if isinstance(expected, str) else '0'
+        if value == 'ff':
+            expected_out = {2: '11111111', 8: '377', 16: 'FF'}[base_out]
+        assert expected_out == engineering._base2base(
+            value, base_in=base, base_out=base_out)
+
+
 @pytest.mark.parametrize('value', tuple(ERROR_CODES))
 def test_base2dec_errors(value):
     for base in (2, 8, 16):
@@ -116,11 +157,115 @@ def test_dec2base(value, base, expected):
         (None, 2, 3, '000'),
         (None, 8, 0, '#NUM!'),
         (None, 16, 1, '0'),
+        (9, 2, 10, '0000001001'),
+        (9, 2, 11, '#NUM!'),
+        (9, 8, 11, '#NUM!'),
+        (9, 16, 11, '#NUM!'),
+        (-100, 2, 3, '1110011100'),
+        (-100, 8, 1, '7777777634'),
+        (-54, 16, 2, 'FFFFFFFFCA'),
+        (-1, 2, 10, '1111111111'),
+        (-1, 2, 0, '#NUM!'),
+        (-1, 16, 11, '#NUM!'),
     )
 )
 def test_dec2base_places(value, base, places, expected):
     assert compare_result(expected,
                           engineering._dec2base(value, base=base, places=places))
+
+
+@pytest.mark.parametrize(
+    'value, expected', (
+        ('1.5', '1'),
+        ('1e1', 'A'),
+        ('1,000', '3E8'),
+        ('$10', 'A'),
+        ('10%', '0'),
+        ('-1.5', 'FFFFFFFFFF'),
+        ('(5)', 'FFFFFFFFFB'),
+        ('  -$5  ', 'FFFFFFFFFB'),
+        (' 10', 'A'),
+        ('+10', 'A'),
+        ('-0.5', '0'),
+        ('549755813887.9', '7FFFFFFFFF'),
+        ('-549755813888.5', '8000000000'),
+        ('549755813888', NUM_ERROR),
+        ('1_0', VALUE_ERROR),
+        ('0x10', VALUE_ERROR),
+        ('TRUE', VALUE_ERROR),
+        ('5-', VALUE_ERROR),
+        ('1 000', VALUE_ERROR),
+        ('nan', VALUE_ERROR),
+        ('inf', VALUE_ERROR),
+        ('1e308', VALUE_ERROR),
+        ('1e400', VALUE_ERROR),
+        (' ', VALUE_ERROR),
+        ('', VALUE_ERROR),
+    )
+)
+def test_dec2base_number_text(value, expected):
+    # numeric text is read as in other numeric arguments, then truncated
+    assert engineering.dec2hex(value) == expected
+
+
+@pytest.mark.parametrize(
+    'value, places, expected', (
+        (10, '4', '000A'),
+        (10, ' 4 ', '000A'),
+        (10, '4.9', '000A'),
+        (10, 4.9, '000A'),
+        (10, '1e1', '000000000A'),
+        (10, '$4', '000A'),
+        (10, 1.5, 'A'),
+        (255, 1.9, NUM_ERROR),
+        (10, '(4)', NUM_ERROR),
+        (10, '40%', NUM_ERROR),
+        (10, 0.5, NUM_ERROR),
+        (10, EMPTY, NUM_ERROR),
+        (10, 'x', VALUE_ERROR),
+        (10, '', VALUE_ERROR),
+        (10, '1_0', VALUE_ERROR),
+        (10, 'TRUE', VALUE_ERROR),
+        (10, True, VALUE_ERROR),
+        (10, False, VALUE_ERROR),
+        (10, NA_ERROR, NA_ERROR),
+        (-10, '1', 'FFFFFFFFF6'),
+        (-10, 'x', VALUE_ERROR),
+        (-10, True, VALUE_ERROR),
+        (-10, 0, NUM_ERROR),
+        (-10, -1, NUM_ERROR),
+        (-10, 11, NUM_ERROR),
+        (-10, NA_ERROR, NA_ERROR),
+        # places is checked before number
+        ('x', 0, NUM_ERROR),
+        (1E15, 'x', VALUE_ERROR),
+        (NA_ERROR, 'x', VALUE_ERROR),
+        ('x', NA_ERROR, NA_ERROR),
+    )
+)
+def test_dec2base_places_arg(value, places, expected):
+    assert engineering.dec2hex(value, places) == expected
+
+
+@pytest.mark.parametrize(
+    'func, value, places, expected', (
+        ('hex2bin', '1', '2', '01'),
+        ('hex2bin', '1', 'x', VALUE_ERROR),
+        ('hex2bin', 'FFFFFFFFFF', True, VALUE_ERROR),
+        ('hex2bin', 'FFFFFFFFFF', 'x', VALUE_ERROR),
+        ('hex2bin', 'FFFFFFFFFF', 0, NUM_ERROR),
+        ('hex2bin', 'FFFFFFFFFF', 11, NUM_ERROR),
+        ('hex2bin', 'G', True, VALUE_ERROR),
+        ('bin2hex', '1', '3', '001'),
+        ('oct2hex', '1', '3.7', '001'),
+        ('oct2bin', '7', '$3', '111'),
+        ('hex2oct', 'A', NA_ERROR, NA_ERROR),
+        ('bin2oct', '12', 'x', VALUE_ERROR),
+        ('bin2oct', '12', 0, NUM_ERROR),
+    )
+)
+def test_base2base_places_arg(func, value, places, expected):
+    assert getattr(engineering, func)(value, places) == expected
 
 
 @pytest.mark.parametrize('value', tuple(ERROR_CODES))
@@ -213,6 +358,13 @@ def test_base2base_errors(value):
         (1, NUM_ERROR, NUM_ERROR),
         (-1, 1, NUM_ERROR),
         (1, -1, NUM_ERROR),
+        (2.0, 3, 2),
+        (2**48 - 1, 1, 1),
+        (1.5, 1, NUM_ERROR),
+        (1, 1.5, NUM_ERROR),
+        (1e-10, 1, NUM_ERROR),
+        (2**48, 1, NUM_ERROR),
+        (1, 2**48, NUM_ERROR),
     )
 )
 def test_bitand(op_x, op_y, expected):
@@ -230,6 +382,26 @@ def test_bitand(op_x, op_y, expected):
         (2**48, 0, NUM_ERROR),
         (6, 54, NUM_ERROR),
         (6, -54, NUM_ERROR),
+        (1.5, 1, NUM_ERROR),
+        (1, 1.5, 2),
+        (6, -1.5, 3),
+        (1, -1.9, 0),
+        (7, 0.5, 7),
+        (2**47 - 1, 1, 2**48 - 2),
+        (2**46 - 1, 2, 2**48 - 4),
+        (2**46, 2, NUM_ERROR),
+        (3, 47, NUM_ERROR),
+        (1, 48, NUM_ERROR),
+        (1, 48.5, NUM_ERROR),
+        (2**48 - 1, 1, NUM_ERROR),
+        (1, 49, 0),
+        (2**48 - 1, 53, 0),
+        (1, 53.9, 0),
+        (1, -53.9, 0),
+        (0, 54, 0),
+        (0, -60, 0),
+        (0, 1000, 0),
+        (0.5, 1, NUM_ERROR),
     )
 )
 def test_bitlshift(number, pos, expected):
@@ -242,6 +414,11 @@ def test_bitlshift(number, pos, expected):
         (1, 2, 3),
         (-1, 1, NUM_ERROR),
         (1, -1, NUM_ERROR),
+        (2**48 - 1, 1, 2**48 - 1),
+        (1.5, 1, NUM_ERROR),
+        (1, 1.5, NUM_ERROR),
+        (2**48, 1, NUM_ERROR),
+        (1, 2**48, NUM_ERROR),
     )
 )
 def test_bitor(op_x, op_y, expected):
@@ -259,6 +436,20 @@ def test_bitor(op_x, op_y, expected):
         (2**48, 0, NUM_ERROR),
         (6, 54, NUM_ERROR),
         (6, -54, NUM_ERROR),
+        (1.5, 1, NUM_ERROR),
+        (3.0000000001, 1, NUM_ERROR),
+        (1, 1.5, 0),
+        (6, -1.5, 12),
+        (1, -1.9, 2),
+        (7, -0.5, 7),
+        (2**48 - 1, 47, 1),
+        (2**48 - 1, 49, 0),
+        (1, -47, 2**47),
+        (1, -48, NUM_ERROR),
+        (5, -48, NUM_ERROR),
+        (2**48 - 1, -49, 0),
+        (1, -50, 0),
+        (0, 60, 0),
     )
 )
 def test_bitrshift(number, pos, expected):
@@ -271,7 +462,31 @@ def test_bitrshift(number, pos, expected):
         (1, 3, 2),
         (-1, 1, NUM_ERROR),
         (1, -1, NUM_ERROR),
+        (2**48 - 1, 1, 2**48 - 2),
+        (1.5, 1, NUM_ERROR),
+        (1, 1.5, NUM_ERROR),
+        (2**48, 1, NUM_ERROR),
+        (1, 2**48, NUM_ERROR),
     )
 )
 def test_bitxor(op_x, op_y, expected):
     assert bitxor(op_x, op_y) == expected
+
+
+@pytest.mark.parametrize(
+    'lower, upper, expected', (
+        (1, None, 0.8427007929497149),
+        (0, 1, 0.8427007929497149),
+        (1, 0, -0.8427007929497149),
+        (0.5, 1.5, 0.44560526866226426),
+        ('1', None, 0.8427007929497149),
+        ('a', None, VALUE_ERROR),
+        (NUM_ERROR, 1, NUM_ERROR),
+    )
+)
+def test_erf(lower, upper, expected):
+    result = erf(lower) if upper is None else erf(lower, upper)
+    if isinstance(expected, str):
+        assert result == expected
+    else:
+        assert result == pytest.approx(expected, rel=1e-15)
