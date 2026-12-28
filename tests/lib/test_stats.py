@@ -367,8 +367,8 @@ class TestVariousIfsSizing:
         (99, 1, 99),
         ('99', 1, 99),
         ('99.9', 1, 99.9),
-        (['99', 9], 1, 99),
-        (['99.9', 9], 1, 99.9),
+        (['99', 9], 1, 9),
+        (['99.9', 9], 2, NUM_ERROR),
         ([3, 1, 2], None, NUM_ERROR),
         ([3, 1, 2], 0, NUM_ERROR),
         ([3, 1, 2], 4, NUM_ERROR),
@@ -376,7 +376,7 @@ class TestVariousIfsSizing:
         ([3, 1, 'aa'], 3, NUM_ERROR),
         ([3, 1, True], 1, 3),
         ([3, 1, True], 3, NUM_ERROR),
-        ([3, 1, '2'], 2, 2),
+        ([3, 1, '2'], 2, 1),
         ([3, 1, REF_ERROR], 1, REF_ERROR),
     )
 )
@@ -603,8 +603,8 @@ def test_max_min(data, max_expected, min_expected):
         (99, 1, 99),
         ('99', 1, 99),
         ('99.9', 1, 99.9),
-        (['99', 999], 1, 99),
-        (['99.9', 999], 1, 99.9),
+        (['99', 999], 1, 999),
+        (['99.9', 999], 2, NUM_ERROR),
         ([3, 1, 2], None, NUM_ERROR),
         ([3, 1, 2], 0, NUM_ERROR),
         ([3, 1, 2], 4, NUM_ERROR),
@@ -612,7 +612,7 @@ def test_max_min(data, max_expected, min_expected):
         ([3, 1, 'aa'], 3, NUM_ERROR),
         ([3, 1, True], 1, 1),
         ([3, 1, True], 3, NUM_ERROR),
-        ([3, 1, '2'], 2, 2),
+        ([3, 1, '2'], 2, 3),
         ([3, 1, REF_ERROR], 1, REF_ERROR),
     )
 )
