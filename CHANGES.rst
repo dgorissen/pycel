@@ -107,6 +107,8 @@ Fixed
 * Fixed OFFSET() to drop the fraction of rows, cols, height and width, as Excel
   does, instead of raising ValueError (=OFFSET(A1,3/2,0) is A2)
 * Fixed validate_serialized() printing the same value twice in mismatch reports
+* Fixed MATCH() with match_type 0 or -1, and an exact VLOOKUP() or HLOOKUP(), to
+  skip empty cells, which compared as the number 0 (=MATCH(0,A1:A3,0) with A1 empty)
 * Fixed the date functions to return #NUM! for dates after 9999-12-31, instead of
   a number or an exception, and WORKDAY() to stop there instead of hanging
   (WORKDAY(1,1E+20) is #NUM!)

@@ -625,6 +625,13 @@ def test_vlookup(lkup, col_idx, result, approx):
     assert result == vlookup(lkup, table, col_idx, approx)
 
 
+def test_exact_lookup_of_zero_skips_empty_cells():
+    assert 'zero' == vlookup(0, ((None, 'empty'), (0, 'zero')), 2, False)
+    assert NA_ERROR == vlookup(0, ((None, 'empty'), (1, 'one')), 2, False)
+    assert 'zero' == hlookup(0, ((None, 0), ('empty', 'zero')), 2, False)
+    assert NA_ERROR == hlookup(0, ((None, 1), ('empty', 'one')), 2, False)
+
+
 @pytest.mark.parametrize(
     'lookup_value, lookup_array, match_type, expected', (
         # empty cells in the middle of the lookup array must not corrupt
@@ -638,6 +645,17 @@ def test_vlookup(lkup, col_idx, result, approx):
         ('B', [None, None, 'B', None, None], 1, 3),
         ('B', [None], 1, NA_ERROR),
         (None, ['A', None, 'B'], 1, NA_ERROR),
+        # an exact match of 0 is not an empty cell
+        (0, [10, None, 'abc'], 0, NA_ERROR),
+        (0, [None, '', False, '0', 0], 0, 5),
+        (None, [None, '', False, '0', 0], 0, 5),
+        ('', [None, '', 0], 0, 2),
+        (False, [None, '', False], 0, 3),
+        # nor does it stop a descending search
+        (4, [5, None, 3, None, 0, -1], -1, 1),
+        (2, [5, None, 3, None, 0, -1], -1, 3),
+        (0, [5, None, 3, None, 0, -1], -1, 5),
+        (None, [5, None, 3, None, 0, -1], -1, 5),
     )
 )
 def test_match_empty_cells_in_array(
