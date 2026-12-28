@@ -30,6 +30,7 @@ from pycel.excelutil import (
     in_array_formula_context,
     NAME_ERROR,
     PyCelException,
+    QuotedErrorText,
     uniqueify,
 )
 from pycel.lib.function_helpers import load_functions
@@ -425,6 +426,8 @@ class OperandNode(ASTNode):
             # an Excel string can hold line breaks, which a Python literal
             # can not hold unescaped
             value = value.replace('\n', r'\n').replace('\r', r'\r')
+            if self.subtype == "TEXT" and value in ERROR_CODES:
+                return f'excel_quoted_error_text("{value}")'
             return f'"{value}"'
 
         else:
@@ -994,6 +997,7 @@ class ExcelFormula:
             name_space['_R_'] = evaluate_range
             name_space['_REF_'] = AddressRange.create
             name_space['pi'] = math.pi
+            name_space['excel_quoted_error_text'] = QuotedErrorText
             name_space['excel_counted_logical'] = counted_logical
 
             # function to fixup the operands

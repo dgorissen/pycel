@@ -108,7 +108,7 @@ def ifna(arg, value_if_na):
     #   ifna-function-6626c961-a569-42fc-a49d-79b4951fd461
     if in_array_formula_context and has_array_arg(arg, value_if_na):
         return cse_array_wrapper(ifna, (0, 1))(arg, value_if_na)
-    elif arg == NA_ERROR or is_array_arg(arg):
+    elif (arg == NA_ERROR and arg in ERROR_CODES) or is_array_arg(arg):
         return 0 if value_if_na is None else value_if_na
     else:
         return arg
