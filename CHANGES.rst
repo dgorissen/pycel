@@ -45,6 +45,8 @@ Changed
 Fixed
 -----
 
+* Fixed SLOPE(), INTERCEPT() and FORECAST() to ignore a pair in which a cell is empty,
+  text or a logical value, instead of returning #VALUE!
 * Fixed formulas with a line break inside a string failing to compile
 * Fixed MATCH() with a match_type greater than 0 other than 1, such as 2 or 0.5,
   to search as match_type 1, as Excel does, instead of as match_type -1
