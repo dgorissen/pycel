@@ -30,6 +30,8 @@ and this project adheres to `Semantic Versioning <https://semver.org/spec/v2.0.0
 Added
 -----
 
+* Added MEDIAN(), STDEV(), STDEV.S(), STDEV.P(), STDEVP(), VAR(), VAR.S(), VAR.P() and
+  VARP() functions
 * Added SWITCH() function
 * Added ERF() with the optional upper_limit argument
 

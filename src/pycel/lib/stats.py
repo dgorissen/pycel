@@ -570,9 +570,23 @@ def maxifs(max_range, *args):
         return 0
 
 
-# def median(value):
+def median(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   median-function-d0916313-4753-414c-8537-ce85bdd967d2
+    data = _numerics(*args)
+
+    # A returned string is an error code
+    if isinstance(data, str):
+        return data
+
+    if not data:
+        return NUM_ERROR
+
+    data = sorted(data)
+    middle = len(data) // 2
+    if len(data) % 2:
+        return data[middle]
+    return (data[middle - 1] + data[middle]) / 2
 
 
 def min_(*args):
@@ -894,14 +908,27 @@ def small(array, k):
     #   standardize-function-81d66554-2d54-40ec-ba83-6437108ee775
 
 
-# def stdev.p(value):
+def _square_root(value):
+    """The square root of a number, an error code is passed on"""
+    return value if isinstance(value, str) else math.sqrt(value)
+
+
+def stdev(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   stdev-function-51fecaaa-231e-4bbb-9230-33650a72c9b0
+    return stdev_s(*args)
+
+
+def stdev_p(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   stdev-p-function-6e917c05-31a0-496f-ade7-4f4e7462f285
+    return _square_root(var_p(*args))
 
 
-# def stdev.s(value):
+def stdev_s(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   stdev-s-function-7d69cf97-0c1f-4acf-be27-f3e83904cc23
+    return _square_root(var_s(*args))
 
 
 # def stdeva(value):
@@ -912,6 +939,12 @@ def small(array, k):
 # def stdevpa(value):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   stdevpa-function-5578d4d6-455a-4308-9991-d405afe2c28c
+
+
+def stdevp(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   stdevp-function-1f7c1c88-1bec-4422-8242-e9f7dc8bb195
+    return stdev_p(*args)
 
 
 # def steyx(value):
@@ -1004,19 +1037,55 @@ def trend(Y, X=None, new_X=None, const=None):
     #   t-test-function-d4e08ec3-c545-485f-962e-276f7cbed055
 
 
-# def var.p(value):
+def _variance(args, dof):
+    """The variance of the numbers in args, for a divisor of count - dof"""
+    data = _numerics(*args)
+
+    # A returned string is an error code
+    if isinstance(data, str):
+        return data
+
+    if len(data) <= dof:
+        return DIV0
+
+    try:
+        mean = math.fsum(data) / len(data)
+        deviations = tuple(x - mean for x in data)
+        # the second term makes up for the rounding of the mean
+        sum_of_squares = math.fsum(d ** 2 for d in deviations) - (
+            math.fsum(deviations) ** 2 / len(data))
+        return sum_of_squares / (len(data) - dof)
+    except OverflowError:
+        return NUM_ERROR
+
+
+def var(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   var-function-1f2b7ab2-954d-4e17-ba2c-9e58b15a7da2
+    return var_s(*args)
+
+
+def var_p(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   var-p-function-73d1285c-108c-4843-ba5d-a51f90656f3a
+    return _variance(args, dof=0)
 
 
-# def var.s(value):
+def var_s(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   var-s-function-913633de-136b-449d-813e-65a00b2b990b
+    return _variance(args, dof=1)
 
 
 # def vara(value):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   vara-function-3de77469-fa3a-47b4-85fd-81758a1e1d07
+
+
+def varp(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   varp-function-26a541c4-ecee-464d-a731-bd4c575b1a6b
+    return var_p(*args)
 
 
 # def varpa(value):
