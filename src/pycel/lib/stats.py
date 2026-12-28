@@ -112,7 +112,7 @@ def averageifs(average_range, *args):
     if isinstance(coords, str):
         return coords
 
-    data = _numerics((average_range[r][c] for r, c in coords), keep_bools=True)
+    data = _numerics(average_range[r][c] for r, c in coords)
     if isinstance(data, str):
         return data
     if len(data) == 0:
@@ -561,10 +561,7 @@ def maxifs(max_range, *args):
         if isinstance(coords, str):
             return coords
 
-        data = _numerics(
-            (max_range[r][c] for r, c in coords),
-            keep_bools=True
-        )
+        data = _numerics(max_range[r][c] for r, c in coords)
         # _numerics returns the first error code found in the range
         if isinstance(data, str):
             return data
@@ -622,10 +619,7 @@ def minifs(min_range, *args):
         if isinstance(coords, str):
             return coords
 
-        data = _numerics(
-            (min_range[r][c] for r, c in coords),
-            keep_bools=True
-        )
+        data = _numerics(min_range[r][c] for r, c in coords)
         # _numerics returns the first error code found in the range
         if isinstance(data, str):
             return data

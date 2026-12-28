@@ -682,6 +682,25 @@ def test_ifs_error_cells_propagate(func, op_range, expected):
     assert func(op_range, rng, 1) == expected
 
 
+@pytest.mark.parametrize(
+    'values, criteria, expected', (
+        # values, criteria, (sumifs, averageifs, maxifs, minifs)
+        ((10, True, False, '30', None, -3), '>0', (7, 3.5, 10, -3)),
+        ((10, True, False, '30', None, -3), '<4', (10, 10, 10, 10)),
+        ((10, True, False, '30', None, -3), '>1', (-3, -3, -3, -3)),
+        ((10, True, False, '30', None, -3), 2, (0, DIV0, 0, 0)),
+        ((True, False, None, 'a', '5', True), '>0', (0, DIV0, 0, 0)),
+    )
+)
+def test_ifs_ignore_logical_values(values, criteria, expected):
+    rng = ((1, 2, 3, 4, 5, 6), )
+    results = tuple(
+        func((values, ), rng, criteria)
+        for func in (sumifs, averageifs, maxifs, minifs)
+    )
+    assert results == expected
+
+
 def test_maxifs_odd_args_len():
     assert maxifs((1, 2), (1, 2)) == VALUE_ERROR
 
