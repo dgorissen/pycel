@@ -12,6 +12,7 @@ import pickle
 import threading
 from collections import namedtuple
 
+import numpy as np
 import pytest
 from openpyxl.utils import quote_sheetname
 
@@ -23,6 +24,7 @@ from pycel.excelutil import (
     build_operator_operand_fixup,
     coerce_to_number,
     coerce_to_string,
+    counted_logical,
     criteria_parser,
     EMPTY,
     ExcelCmp,
@@ -38,6 +40,7 @@ from pycel.excelutil import (
     list_like,
     MAX_COL,
     MAX_ROW,
+    NA_ERROR,
     NULL_ERROR,
     NUM_ERROR,
     OPERATORS,
@@ -631,6 +634,9 @@ def test_multi_area_ranges(excel, ATestCell):
         ('FALSE', 'FALSE', str, False),
         (EMPTY, EMPTY, str, False),
         ((('TRUE',), ), 'TRUE', str, False),
+        ('nan', 'nan', str, False),
+        ('-inf', '-inf', str, False),
+        ('1_000', '1_000', str, False),
         (1, 1, int, True),
         (1.0, 1.0, int, True),
         (None, 0, int, True),
@@ -638,10 +644,35 @@ def test_multi_area_ranges(excel, ATestCell):
         ('1.', 1.0, float, True),
         ('xyzzy', 'xyzzy', str, True),
         (DIV0, DIV0, str, True),
-        ('TRUE', 1, int, True),
-        ('FALSE', 0, int, True),
+        ('TRUE', 'TRUE', str, True),
+        ('FALSE', 'FALSE', str, True),
+        ('true', 'true', str, True),
         (EMPTY, 0, int, True),
-        ((('TRUE',), ), 1, int, True),
+        ((('TRUE',), ), 'TRUE', str, True),
+        ('NaN', 'NaN', str, True),
+        ('Infinity', 'Infinity', str, True),
+        ('1_0.5', '1_0.5', str, True),
+        ('1,000', '1,000', str, False),
+        ('12%', '12%', str, False),
+        ('1,000', 1000, float, True),
+        ('01,234.5', 1234.5, float, True),
+        ('12%', 0.12, float, True),
+        ('-$12.50', -12.5, float, True),
+        ('0,000', '0,000', str, True),
+        ('1,00', '1,00', str, True),
+        ('1,0000', 10000, float, True),
+        ('1000,000', 1000000, float, True),
+        ('1,000,0', '1,000,0', str, True),
+        ('(5)', '(5)', str, False),
+        ('($12.50)', -12.5, float, True),
+        ('(-5)', '(-5)', str, True),
+        ('$5%', '$5%', str, True),
+        ('$', '$', str, True),
+        ('%', '%', str, True),
+        ('$ -12.50', -12.5, float, True),
+        ('5 %', 0.05, float, True),
+        ('%5', 0.05, float, True),
+        ('-$-5', '-$-5', str, True),
     )
 )
 def test_coerce_to_number(value, expected, expected_type, convert_all):
@@ -658,11 +689,52 @@ def test_coerce_to_number(value, expected, expected_type, convert_all):
         (1, '1'),
         (1.0, '1'),
         (1.1, '1.1'),
+        (0.1 + 0.2, '0.3'),
+        (10 / 3, '3.33333333333333'),
+        (0.00001, '0.00001'),
+        (-1.5E-7, '-0.00000015'),
+        (1E-18, '0.000000000000000001'),
+        (1E-19, '1E-19'),
+        (1.23456789012345E-4, '0.000123456789012345'),
+        (1.23456789012345E-5, '1.23456789012345E-05'),
+        (1E+19, '10000000000000000000'),
+        (1E+20, '1E+20'),
+        (10 ** 20, '1E+20'),
+        (-1.5E+20, '-1.5E+20'),
+        (2 ** 60, '1152921504606850000'),
+        (1.23456789012345E+98, '1.23456789012345E+98'),
+        (1.23456789012345E+99, '1.2345678901235E+99'),
+        (1E-300, '1E-300'),
         ('xyzzy', 'xyzzy'),
     )
 )
 def test_coerce_to_string(value, expected):
     assert coerce_to_string(value) == expected
+
+
+@pytest.mark.parametrize(
+    'value, expected', (
+        (True, 1),
+        (False, 0),
+        (np.True_, 1),
+        (np.False_, 0),
+
+        # anything else is left as it is
+        (0, 0),
+        (5, 5),
+        (-1.5, -1.5),
+        ('x', 'x'),
+        ('TRUE', 'TRUE'),
+        (None, None),
+        (NA_ERROR, NA_ERROR),
+        (((True, False),), ((True, False),)),
+        ((False,), (False,)),
+    )
+)
+def test_counted_logical(value, expected):
+    result = counted_logical(value)
+    assert result == expected
+    assert type(result) is type(expected)
 
 
 def test_in_array_formula_context():
@@ -793,6 +865,7 @@ def test_is_address(data, expected):
         (False, False),
         (None, False),
         ('x', False),
+        ((), False),
     )
 )
 def test_array_arg(data, expected):
@@ -817,6 +890,10 @@ def test_array_arg(data, expected):
         (None, False),
         ('False', False),
         ('x', False),
+        ('nan', False),
+        ('+inf', False),
+        ('-Infinity', False),
+        ('1_000', False),
         (AddressCell('A1'), False),
     )
 )
@@ -827,13 +904,13 @@ def test_is_number(data, expected):
 @pytest.mark.parametrize(
     'data, expected', (
         ((12, 12), ((0, 0), )),
-        ((12, 12, 12), AssertionError),
+        ((12, 12, 12), VALUE_ERROR),
         ((((1, 1, 2, 2, 2), ), 2), ((0, 2), (0, 3), (0, 4))),
         ((((1, 2, 3, 4, 5), ), ">=3"), ((0, 2), (0, 3), (0, 4))),
         ((((1, 2, 3, 4, 5), ), ">=3"), ((0, 2), (0, 3), (0, 4))),
         ((((1, 2), (3, 4)), ">=3"), ((1, 0), (1, 1))),
         ((((1, 2, 3, 4, 5), ), ">=3"), ((0, 2), (0, 3), (0, 4))),
-        (('JUNK', ((), ), ((), ), ), AssertionError),
+        (('JUNK', ((), ), ((), ), ), VALUE_ERROR),
         ((((1,),), '', ((1, 2),), ''), VALUE_ERROR),
         ((((1, 2, 3, 4, 5), ), ">=3",
           ((1, 2, 3, 4, 5), ), "<=4"), ((0, 2), (0, 3))),
@@ -997,6 +1074,35 @@ def test_list_like(value, expected):
         (None, 'Th?t', False),
         (None, 'Th*t', False),
 
+        # regex metacharacters in a criteria are literals, not syntax
+        ('a(b', '*(a*', False),
+        ('x(a y', '*(a*', True),
+        ('ab', '*(a*', False),
+        ('(a+)+Q', '(a+)+*Q', True),
+        ('(a+)+xQ', '(a+)+*Q', True),
+        ('aXb', 'a.*b', False),
+        ('a.*b', 'a.*b', True),
+        ('*', '~*', False),
+        ('~*', '~*', True),
+        ('?', '~?', False),
+        ('~?', '~?', True),
+
+        # <> with a wildcard is the opposite of the wildcard
+        ('apple', '<>a*', False),
+        ('APPLE', '<>a*', False),
+        ('banana', '<>a*', True),
+        ('ab', '<>a?', False),
+        ('abc', '<>a?', True),
+        ('a*c', '<>a~*c*', False),
+        ('abc', '<>a~*c*', True),
+        ('', '<>*', False),
+        (None, '<>*', True),
+        (None, '<>a*', True),
+        (5, '<>*', True),
+        (True, '<>*', True),
+        (DIV0, '<>*', True),
+        (DIV0, '*', False),
+
         ('', '', True),
         (None, '', True),
         (1, '', False),
@@ -1019,6 +1125,27 @@ def test_list_like(value, expected):
         (None, '<=b', False),
         (None, '=', True),
         (None, '<>', False),
+
+        (True, 1, False),
+        (False, 0, False),
+        (True, '1', False),
+        (True, '=1', False),
+        (True, '>0', False),
+        (True, '>=1', False),
+        (True, '<2', False),
+        (False, '<1', False),
+        (True, '<>1', True),
+        (False, '<>0', True),
+        (1, True, False),
+        (0, False, False),
+        (True, True, True),
+        (False, False, True),
+        (False, True, False),
+
+        (45366, '3/15/2024', True),
+        (45366, '>=2024-03-15', True),
+        (45365, '>=2024-03-15', False),
+        (45365, '<3/15/2024', True),
     )
 )
 def test_criteria_parser(value, criteria, expected):
@@ -1138,8 +1265,10 @@ def test_excel_cmp(lval, op, rval, expected):
         ('X', 'BitAnd', 0, 'X0'),
         ('X', 'BitAnd', 5.0, 'X5'),
         ('X', 'BitAnd', 5.0, 'X5'),
+        ('Total: ', 'BitAnd', 0.1 + 0.2, 'Total: 0.3'),
+        (1.1 * 1.1, 'BitAnd', '', '1.21'),
 
-        # divsion by zero
+        # division by zero
         (DIV0, '', '', DIV0),
         ('', '', DIV0, DIV0),
 
@@ -1286,6 +1415,49 @@ def test_excel_cmp(lval, op, rval, expected):
         (0, 'Div', NUM_ERROR, NUM_ERROR),
 
         ('', 'BadOp', '', VALUE_ERROR),
+
+        # numbers compare at 15 significant digits
+        (0.1 + 0.2, 'Eq', 0.3, True),
+        (1 - 0.9, 'Eq', 0.1, True),
+        (0.1 + 0.2, 'Gt', 0.3, False),
+        (0.3, 'Eq', 0.3000000000001, False),
+
+        # text that only Python reads as a number
+        ('nan', 'Add', 1, VALUE_ERROR),
+        (1, 'Mult', 'inf', VALUE_ERROR),
+        ('1_000', 'Sub', 1, VALUE_ERROR),
+
+        # text that Excel reads as a number, as VALUE() does
+        ('1,000', 'Add', 1, 1001),
+        (2, 'Mult', '10%', 0.2),
+        ('-$12.50', 'Sub', 1, -13.5),
+        ('0,000', 'Add', 1, VALUE_ERROR),
+        ('$5%', 'Add', 1, VALUE_ERROR),
+        ('(5)', 'Add', 1, -4),
+        (2, 'Mult', '(10%)', -0.2),
+        ('(-5)', 'Add', 1, VALUE_ERROR),
+        ('$ -5', 'Add', 1, -4),
+        (2, 'Mult', '10 %', 0.2),
+        (2, 'Mult', '%10', 0.2),
+        ('5%%', 'Add', 1, VALUE_ERROR),
+
+        # TRUE and FALSE text is not a number, the values are
+        ('TRUE', 'Add', 0, VALUE_ERROR),
+        (1, 'Mult', 'false', VALUE_ERROR),
+        (True, 'Add', 0, 1),
+
+        # results that are not a finite double are #NUM!
+        (1E+308, 'Mult', 10, NUM_ERROR),
+        (0, 'Pow', 0, NUM_ERROR),
+        (0.0, 'Pow', 0, NUM_ERROR),
+        ('0', 'Pow', '0', NUM_ERROR),
+        (None, 'Pow', None, NUM_ERROR),
+        (False, 'Pow', False, NUM_ERROR),
+        (10, 'Pow', 400, NUM_ERROR),
+        (10.0, 'Pow', 400, NUM_ERROR),
+        (-1E+308, 'Sub', 1E+308, NUM_ERROR),
+        (-1, 'Pow', 0.5, NUM_ERROR),
+        (2, 'Pow', 1000, 2 ** 1000),
 
         # arrays
         (((0, 1),), 'Add', ((2, 3),), ((2, 4),)),

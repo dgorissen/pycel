@@ -80,7 +80,7 @@ def and_(*args):
 
 
 @excel_helper(cse_params=(0, 1, 2), err_str_params=0)
-def if_(test, true_value, false_value=0):
+def if_(test, true_value, false_value=False):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   IF-function-69AED7C9-4E8A-4755-A9BC-AA8BBFF73BE2
     cleaned = _clean_logical(test)
@@ -142,6 +142,7 @@ def ifs(*args):
     return NA_ERROR
 
 
+@excel_helper(cse_params=0, err_str_params=None)
 def not_(value):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   not-function-9cfc6011-a054-40c7-a140-cd4ba2d87d77
@@ -200,7 +201,8 @@ def xor_(*args):
         # return error code
         return values
     else:
-        return sum(bool(v) for v in values) % 2
+        # a logical, as and_() and or_() return: =XOR(TRUE,FALSE)&"" is "TRUE"
+        return sum(bool(v) for v in values) % 2 == 1
 
 
 # Older mappings for excel functions that match Python built-in and keywords

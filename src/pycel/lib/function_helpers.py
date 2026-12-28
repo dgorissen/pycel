@@ -136,6 +136,11 @@ def apply_meta(f, meta=None, name_space=None):
                 ref_params = set()
             f = refs_wrapper(f, name_space, ref_params)
 
+    elif name_space and '_R_' in name_space:
+        # functions without metadata still need references (e.g. the
+        # results of OFFSET or INDIRECT) turned into their values
+        f = refs_wrapper(f, name_space, set())
+
     return f, meta
 
 
@@ -221,7 +226,7 @@ def nums_wrapper(f, param_indices=None):
         try:
             return f(*new_args)
         except ValueError as exc:
-            if "math domain error" in str(exc):
+            if "math domain error" in str(exc) or "expected a positive input" in str(exc):
                 return NUM_ERROR
             raise  # pragma: no cover
 

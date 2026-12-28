@@ -392,6 +392,11 @@ class ExcelCompiler:
         write_dot(self.dep_graph, filename)
 
     def export_to_gexf(self, filename=None):
+        # networkx<2.7 still references np.float_, removed in numpy 2.x
+        import numpy as np
+        if not hasattr(np, 'float_'):  # pragma: no cover
+            np.float_ = np.float64
+
         from networkx.readwrite.gexf import write_gexf
         filename = filename or (self.filename + '.gexf')
         write_gexf(self.dep_graph, filename)
@@ -417,7 +422,7 @@ class ExcelCompiler:
         :param value: value to set.  This can be a value or a tuple/list
             which matches the shapes needed for the given address/addresses
         :param set_as_range: With a single range address and a list like value,
-            set to true to set the entire rnage to the inserted list.
+            set to true to set the entire range to the inserted list.
         """
 
         if list_like(value) and not set_as_range:
@@ -468,7 +473,7 @@ class ExcelCompiler:
 
     def value_tree_str(self, address, indent=0):
         iterative_eval_tracker.inc_iteration_number()
-        yield from self._value_tree_str(address)
+        yield from self._value_tree_str(address, indent)
 
     def _value_tree_str(self, address, indent=0):
         """Generator which returns a formatted dependency graph"""
@@ -586,7 +591,7 @@ class ExcelCompiler:
                     self.cell_map[addr].value, compiled.cell_map[addr].value,
                     str(self.cell_map[addr].formula))
                 print('{} mismatch  {} -> {}  {}'.format(
-                    addr, self.cell_map[addr].value, self.cell_map[addr].value,
+                    addr, self.cell_map[addr].value, compiled.cell_map[addr].value,
                     str(self.cell_map[addr].formula)))
         return failed
 
@@ -1156,6 +1161,9 @@ class _CycleCell(_Cell):
         self._prev_value = None
         self.wip = False
         super().__init__(*args, **kwargs)
+        if self.formula and self._value is None:
+            # the workbook has no saved result for this formula, calculate it
+            iterative_eval_tracker.not_calced(self)
 
     @property
     def value(self):

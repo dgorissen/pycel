@@ -9,9 +9,11 @@
 
 import collections
 import itertools as it
+import math
 import operator
 import re
 import threading
+from decimal import Context, Decimal, ROUND_HALF_UP
 
 import numpy as np
 from openpyxl.formula.tokenizer import Tokenizer
@@ -57,6 +59,8 @@ TABLE_SELECTOR_RE = re.compile(
 
 QUESTION_MARK_RE = re.compile(r'\?(?<!~)')
 STAR_RE = re.compile(r'\*(?<!~)')
+WILDCARD_PRESENT_RE = re.compile(r'(?<!~)[?*]')
+WILDCARD_SPLIT_RE = re.compile(r'(~[?*]|[?*])')
 
 MAX_COL = 16384
 MAX_ROW = 1048576
@@ -523,7 +527,8 @@ def is_address(addr):
 
 
 def is_array_arg(arg):
-    return isinstance(arg, tuple) and not is_address(arg) and isinstance(arg[0], tuple)
+    return (isinstance(arg, tuple) and bool(arg) and
+            not is_address(arg) and isinstance(arg[0], tuple))
 
 
 def has_array_arg(*args):
@@ -939,7 +944,65 @@ def uniqueify(seq):
     return tuple(x for x in seq if x not in seen and not seen.add(x))
 
 
+def is_python_only_number(text):
+    """Text that float() and int() read, but Excel does not: 1_000, nan, inf"""
+    return '_' in text or text.strip().lstrip('+-').lower() in (
+        'nan', 'inf', 'infinity')
+
+
+# sign, currency sign or leading percent, thousands separators and percent.
+# The sign can come before or after the leading $ or %, and spaces between
+# the parts do not matter: "- $ 5", "$-5", "%5" and "5 %" are all numbers.
+# Excel does not check the size of the digit groups between commas, only
+# that each group after a comma has at least 3 digits and the first one is
+# not all zeros: "1,0000" and "1000,000" are numbers, "1,00" and "0,000" not.
+RE_NUMBER_TEXT = re.compile(
+    r'\s*([-+]?)\s*([$%]?)\s*([-+]?)\s*'
+    r'((?:0*[1-9]\d*(?:,\d{3,})+|\d*)(?:\.\d*)?(?:[eE][-+]?\d+)?)'
+    r'\s*(%?)\s*')
+
+# accounting style negative: (12), ($12.50), $(12), (12%), (12)% or %(12)
+RE_NUMBER_TEXT_IN_PARENTHESES = re.compile(
+    r'\s*([$%]?)\s*\(([^()]*)\)\s*(%?)\s*')
+
+
+def number_text_to_float(text):
+    """The number in text such as 1,234.5, 12%, -$12.50 or (12), else None
+
+    Excel reads text this way in VALUE(), in operators and in numeric
+    arguments: ="1,000"+1 is 1001, =ROUND("12%",2) is 0.12 and
+    ="(5)"+0 is -5.
+    """
+    in_parentheses = RE_NUMBER_TEXT_IN_PARENTHESES.fullmatch(text)
+    if in_parentheses is not None:
+        outer_prefix, inner, percent = in_parentheses.groups()
+        text = outer_prefix + inner.strip() + percent
+    match = RE_NUMBER_TEXT.fullmatch(text)
+    if match is None:
+        return None
+    sign_before, prefix, sign_after, number, percent = match.groups()
+    if sign_before and sign_after:
+        # ="-$-5"+0 and ="--5"+0 are #VALUE!
+        return None
+    if prefix and percent:
+        # ="$5%"+0 and ="%5%"+0 are #VALUE!
+        return None
+    sign = sign_before or sign_after
+    if in_parentheses is not None and sign:
+        # ="(-5)"+0 and ="(+5)"+0 are #VALUE!
+        return None
+    try:
+        result = float(number.replace(',', ''))
+    except ValueError:
+        return None
+    if sign == '-' or in_parentheses is not None:
+        result = -result
+    return result / 100 if percent or prefix == '%' else result
+
+
 def is_number(value):
+    if isinstance(value, str) and is_python_only_number(value):
+        return False
     try:
         float(value)
         return True
@@ -960,9 +1023,13 @@ def coerce_to_number(value, convert_all=False):
             return coerce_to_number(value[0][0], convert_all)
         return value
 
-    # True and False strings become numbers
-    if convert_all and value.upper() in ('TRUE', 'FALSE', EMPTY):
-        return int(len(value) == 4)
+    # Empty cells become 0.  TRUE and FALSE text is not a number in Excel
+    # (="TRUE"+0 is #VALUE!), only the TRUE and FALSE values are.
+    if convert_all and value == EMPTY:
+        return 0
+
+    if is_python_only_number(value):
+        return value
 
     try:
         if '.' not in value:
@@ -973,7 +1040,33 @@ def coerce_to_number(value, convert_all=False):
     try:
         return float(value)
     except (ValueError, TypeError):
-        return value
+        pass
+
+    if convert_all:
+        number = number_text_to_float(value)
+        if number is not None:
+            return number
+    return value
+
+
+def number_to_string(value):
+    """A number as Excel writes it into text: rounded to 15 significant digits"""
+    value = coerce_to_number(value)
+    if not (isinstance(value, (int, float)) and math.isfinite(value)):
+        return str(value)
+
+    # Excel writes the number out in full if that takes 20 characters or less
+    text = '%.15G' % value
+    rounded = Decimal(text)
+    full_text = '{:f}'.format(rounded)
+    if len(full_text.lstrip('-')) <= 20:
+        return full_text
+
+    if abs(rounded.adjusted()) >= 99:
+        # Excel shows one digit less for exponents from 99
+        context = Context(prec=14, rounding=ROUND_HALF_UP)
+        text = '{:E}'.format(context.create_decimal(rounded).normalize())
+    return text
 
 
 def coerce_to_string(value):
@@ -984,7 +1077,7 @@ def coerce_to_string(value):
         return ''
 
     elif not isinstance(value, str):
-        return str(coerce_to_number(value))
+        return number_to_string(value)
 
     else:
         return value
@@ -993,8 +1086,9 @@ def coerce_to_string(value):
 def handle_ifs(args, op_range=None):
     """generic handler for ifs functions"""
 
-    assert len(args) and len(args) % 2 == 0, \
-        'Must have paired criteria and ranges'
+    # criteria and ranges must be paired (and non-empty)
+    if not len(args) or len(args) % 2:
+        return VALUE_ERROR
 
     ranges = tuple(r if list_like(r) else ((r,),) for r in args[::2])
 
@@ -1024,13 +1118,31 @@ def handle_ifs(args, op_range=None):
 
 
 def build_wildcard_re(lookup_value):
-    regex = QUESTION_MARK_RE.sub('.', STAR_RE.sub('.*', lookup_value))
-    if regex != lookup_value:
-        # this will be a regex match"""
-        compiled = re.compile(f'^{regex.lower()}$')
-        return lambda x: x is not None and compiled.match(x.lower()) is not None
-    else:
+    """Build a regex check for excel wildcard criteria (? and *)
+
+    Only ? and * are wildcards; ~? and ~* are literal characters. Every
+    other character in the criteria is a literal too, so it is escaped:
+    compiling the criteria text as a plain regular expression treated
+    characters like (, ), + or | as regex syntax, so a criteria with a
+    stray parenthesis raised re.error during evaluate, and nested
+    quantifiers backtracked exponentially on ordinary cell text.
+    """
+    if not WILDCARD_PRESENT_RE.search(lookup_value):
         return None
+
+    regex = ''.join(
+        '.' if seg == '?' else
+        '.*' if seg == '*' else
+        re.escape(seg[1:]) if seg[0] == '~' else
+        re.escape(seg)
+        for seg in WILDCARD_SPLIT_RE.split(lookup_value)
+        if seg
+    )
+    compiled = re.compile(f'^{regex.lower()}$')
+    # wildcard criteria only match text cells; other value types
+    # (numbers, booleans, errors) do not match and must not be lowered
+    return lambda x: isinstance(x, str) and x not in ERROR_CODES and \
+        compiled.match(x.lower()) is not None
 
 
 def criteria_parser(criteria):
@@ -1049,12 +1161,18 @@ def criteria_parser(criteria):
        asterisk, type a tilde (~) preceding the character.
     """
 
-    if is_number(criteria):
+    if isinstance(criteria, bool):
+        # a logical value is not a number: TRUE does not take the cells with 1
+        def check(x):
+            return isinstance(x, bool) and x == criteria
+
+    elif is_number(criteria):
         # numeric equals comparision
         criteria = coerce_to_number(criteria)
 
         def check(x):
-            return is_number(x) and coerce_to_number(x) == criteria
+            return (not isinstance(x, bool) and
+                    is_number(x) and coerce_to_number(x) == criteria)
 
     elif isinstance(criteria, str):
         match = OPERATORS_RE.match(criteria)
@@ -1062,21 +1180,30 @@ def criteria_parser(criteria):
         value = match.group('value')
         op = OPERATORS[criteria_operator]
 
-        if op == operator.eq:
+        if not is_number(value):
+            # Excel compares a date criteria such as ">=3/15/2024" by its serial number
+            from pycel.lib.date_time import datevalue  # date_time imports this module
+            serial_number = datevalue(value)
+            if isinstance(serial_number, int):
+                value = str(serial_number)
 
-            if is_number(value):
-                return criteria_parser(value)
+        if op == operator.eq and is_number(value):
+            return criteria_parser(value)
 
-            check = build_wildcard_re(value)
-            if check is not None:
-                return check
+        if op in (operator.eq, operator.ne) and not is_number(value):
+            matches = build_wildcard_re(value)
+            if matches is not None:
+                if op == operator.eq:
+                    return matches
+                # "<>a*" takes every cell that "a*" does not, blank cells too
+                return lambda x: not matches(x)
 
         if is_number(value):
             value = coerce_to_number(value)
 
             def check(x):
-                if isinstance(x, str) or x is None:
-                    # string always compare False unless '!='
+                if isinstance(x, (str, bool)) or x is None:
+                    # string and logical always compare False unless '!='
                     return op == operator.ne
                 else:
                     return op(x, value)
@@ -1184,6 +1311,25 @@ class ExcelCmp(collections.namedtuple('ExcelCmp', 'cmp_type value empty')):
         return not self == other
 
 
+def round_for_compare(value):
+    """Excel compares numbers at 15 significant digits, so =0.1+0.2=0.3 is TRUE"""
+    if isinstance(value, float) and math.isfinite(value):
+        return float('%.15g' % value)
+    return value
+
+
+def counted_logical(value):
+    """A logical that is an argument of SUM(), MAX() ... counts as 1 or 0
+
+    Excel counts a TRUE or FALSE that is typed, or computed, as an argument,
+    and ignores one that comes from a cell or range (=MAX(FALSE,-5) is 0, but
+    =MAX(A1,-5) is -5 if A1 holds FALSE).  The formula compiler only wraps
+    arguments which are not references, so ranges, tuples and the like are
+    never passed here, and are left as they are if they are.
+    """
+    return int(value) if isinstance(value, (bool, np.bool_)) else value
+
+
 def build_operator_operand_fixup(capture_error_state):
 
     def array_fixup(left_op, op, right_op):
@@ -1227,8 +1373,8 @@ def build_operator_operand_fixup(capture_error_state):
             if right_op in (None, EMPTY):
                 right_op = type_cmp_value(left_op)[1]
 
-            left_op = ExcelCmp(left_op)
-            right_op = ExcelCmp(right_op)
+            left_op = ExcelCmp(round_for_compare(left_op))
+            right_op = ExcelCmp(round_for_compare(right_op))
 
         elif op == 'BitAnd':
             # use bitwise-and '&' as string concat not '+'
@@ -1239,7 +1385,7 @@ def build_operator_operand_fixup(capture_error_state):
             elif isinstance(left_op, bool):
                 left_op = str(left_op).upper()
             elif isinstance(left_op, float) or isinstance(left_op, int):
-                left_op = str(coerce_to_number(left_op))
+                left_op = number_to_string(left_op)
             else:
                 left_op = str(left_op)
 
@@ -1248,7 +1394,7 @@ def build_operator_operand_fixup(capture_error_state):
             elif isinstance(right_op, bool):
                 right_op = str(right_op).upper()
             elif isinstance(right_op, float) or isinstance(right_op, int):
-                right_op = str(coerce_to_number(right_op))
+                right_op = number_to_string(right_op)
             else:
                 right_op = str(right_op)
 
@@ -1264,9 +1410,24 @@ def build_operator_operand_fixup(capture_error_state):
 
         try:
             if op == 'USub':
-                return PYTHON_AST_OPERATORS[op](right_op)
+                result = PYTHON_AST_OPERATORS[op](right_op)
+            elif op == 'Pow' and left_op == 0 and right_op == 0:
+                # =0^0: Excel returns #NUM!, Python 1
+                raise OverflowError
             else:
-                return PYTHON_AST_OPERATORS[op](left_op, right_op)
+                result = PYTHON_AST_OPERATORS[op](left_op, right_op)
+            if isinstance(result, complex):
+                # e.g. =(-1)^0.5: Excel returns #NUM!, Python a complex number
+                raise OverflowError
+            if isinstance(result, (int, float)) and not isinstance(result, bool):
+                # Excel returns #NUM! when a result is not a finite double
+                # (e.g. =1E+308*10, =10^400); Python ints would grow without bound
+                if not math.isfinite(float(result)):
+                    raise OverflowError
+            return result
+        except OverflowError:
+            capture_error_state(True, f'Values: {left_op} {op} {right_op}')
+            return NUM_ERROR
         except ZeroDivisionError:
             capture_error_state(True, f'Values: {left_op} {op} {right_op}')
             return DIV0
@@ -1311,6 +1472,10 @@ class _IterativeEvalTracker:
     def calced(self, cell):
         """Mark which cells have been done this iteration"""
         self.ns.computed.add(cell)
+
+    def not_calced(self, cell):
+        """Mark a cell as still to be done this iteration"""
+        self.ns.computed.discard(cell)
 
     def is_calced(self, cell):
         """Which cells have been done this iteration"""

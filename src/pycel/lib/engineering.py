@@ -11,8 +11,16 @@
 Python equivalents of Engineering library functions
 """
 import functools
+import math
 
-from pycel.excelutil import EMPTY, ERROR_CODES, flatten, NUM_ERROR, VALUE_ERROR
+from pycel.excelutil import (
+    coerce_to_number,
+    EMPTY,
+    ERROR_CODES,
+    flatten,
+    NUM_ERROR,
+    VALUE_ERROR,
+)
 from pycel.lib.function_helpers import (
     excel_math_func,
 )
@@ -20,6 +28,11 @@ from pycel.lib.function_helpers import (
 
 _SIZE_MASK = {2: 512, 8: 0x20000000, 16: 0x8000000000}
 _BASE_TO_FUNC = {2: bin, 8: oct, 16: hex}
+_BASE_DIGITS = {
+    2: frozenset('01'),
+    8: frozenset('01234567'),
+    16: frozenset('0123456789abcdefABCDEF'),
+}
 
 
 def _base2dec(value, base):
@@ -31,23 +44,56 @@ def _base2dec(value, base):
     if value in ERROR_CODES:
         return value
 
-    if value in (None, EMPTY):
+    if value in (None, EMPTY, ''):
         value = '0'
     elif isinstance(value, (int, float)) and value >= 0:
         if int(value) == value:
             value = str(int(value))
 
-    if isinstance(value, str) and len(value) <= 10:
-        try:
-            value, mask = int(value, base), _SIZE_MASK[base]
-            if value >= 0:
-                return (value & ~mask) - (value & mask)
-        except ValueError:
-            return NUM_ERROR
+    # only the digits of the base; int() would also take a sign, spaces,
+    # underscores, a 0x / 0b / 0o prefix and non ASCII digits
+    digits = _BASE_DIGITS[base]
+    if isinstance(value, str) and len(value) <= 10 and set(value) <= digits:
+        value, mask = int(value, base), _SIZE_MASK[base]
+        return (value & ~mask) - (value & mask)
     return NUM_ERROR
 
 
+def _whole_number(value):
+    """value as Excel reads a numeric argument, truncated toward zero
+
+    Numeric text such as "1.5", "1e1", "1,000", "$10", "10%" or "(5)"
+    is a number, as in other numeric arguments.  TRUE, FALSE and text
+    that is not a number are None (#VALUE!).
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        value = coerce_to_number(value, convert_all=True)
+        if isinstance(value, str):
+            return None
+    if not abs(value) < 1e308:
+        # too large for Excel, as "1e308" or "1e400"
+        return None
+    return int(value)
+
+
 def _dec2base(value, places=None, base=16):
+    # Excel checks places before number: =DEC2HEX("x",0) is #NUM!
+    # and =DEC2HEX(NA(),"x") is #VALUE!
+    if places is not None:
+        places = list(flatten(places))
+        if len(places) != 1:
+            return VALUE_ERROR
+        places = places[0]
+        if places in ERROR_CODES:
+            return places
+        places = _whole_number(0 if places is EMPTY else places)
+        if places is None:
+            return VALUE_ERROR
+        if not 1 <= places <= 10:
+            return NUM_ERROR
+
     value = list(flatten(value))
     if len(value) != 1 or isinstance(value[0], bool):
         return VALUE_ERROR
@@ -61,9 +107,8 @@ def _dec2base(value, places=None, base=16):
             return NUM_ERROR
         value = 0
 
-    try:
-        value = int(value)
-    except ValueError:
+    value = _whole_number(value)
+    if value is None:
         return VALUE_ERROR
 
     mask = _SIZE_MASK[base]
@@ -71,16 +116,16 @@ def _dec2base(value, places=None, base=16):
         return NUM_ERROR
 
     if value < 0:
-        value += mask << 1
+        # negative numbers are always 10 characters of two's complement,
+        # and Excel uses places only to check it is from 1 to 10
+        return _BASE_TO_FUNC[base](value + (mask << 1))[2:].upper()
 
     value = _BASE_TO_FUNC[base](value)[2:].upper()
     if places is None:
-        places = 0
-    else:
-        places = int(places)
-        if places < len(value):
-            return NUM_ERROR
-    return value.zfill(int(places))
+        return value
+    if places < len(value):
+        return NUM_ERROR
+    return value.zfill(places)
 
 
 def _base2base(value, places=None, base_in=16, base_out=16):
@@ -127,31 +172,57 @@ bin2hex = functools.partial(_base2base, base_in=2, base_out=16)
 bin2oct = functools.partial(_base2base, base_in=2, base_out=8)
 
 
+def _bit_arg(value):
+    # The bit functions take whole numbers from 0 to 2**48 - 1;
+    # anything else, including a fraction, is #NUM!
+    if not 0 <= value < 2 ** 48 or value != int(value):
+        return None
+    return int(value)
+
+
 @excel_math_func
 def bitand(op_x, op_y):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitand-function-8a2be3d7-91c3-4b48-9517-64548008563a
-    if op_x < 0 or op_y < 0:
+    op_x, op_y = _bit_arg(op_x), _bit_arg(op_y)
+    if op_x is None or op_y is None:
         return NUM_ERROR
     return op_x & op_y
+
+
+def _bit_shift(number, pos):
+    # Shift left for a positive pos and right for a negative one.
+    # Excel returns 0 for 0 whatever the shift, #NUM! for a left shift
+    # whose result needs more than 48 bits, and 0 for a left shift of 49 to 53
+    number = _bit_arg(number)
+    if number is None:
+        return NUM_ERROR
+    pos = int(pos)
+    if number == 0:
+        return 0
+    if abs(pos) > 53:
+        return NUM_ERROR
+    if pos < 0:
+        return number >> -pos
+    if pos > 48:
+        return 0
+    number <<= pos
+    return number if number < 2 ** 48 else NUM_ERROR
 
 
 @excel_math_func
 def bitlshift(number, pos):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitlshift-function-c55bb27e-cacd-4c7c-b258-d80861a03c9c
-    if number < 0 or abs(pos) > 53 or number >= 2**48:
-        return NUM_ERROR
-    if pos < 0:
-        return bitrshift(number, abs(pos))
-    return number << pos
+    return _bit_shift(number, pos)
 
 
 @excel_math_func
 def bitor(op_x, op_y):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitor-function-f6ead5c8-5b98-4c9e-9053-8ad5234919b2
-    if op_x < 0 or op_y < 0:
+    op_x, op_y = _bit_arg(op_x), _bit_arg(op_y)
+    if op_x is None or op_y is None:
         return NUM_ERROR
     return op_x | op_y
 
@@ -160,18 +231,15 @@ def bitor(op_x, op_y):
 def bitrshift(number, pos):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitrshift-function-274d6996-f42c-4743-abdb-4ff95351222c
-    if number < 0 or abs(pos) > 53 or number >= 2 ** 48:
-        return NUM_ERROR
-    if pos < 0:
-        return bitlshift(number, abs(pos))
-    return number >> pos
+    return _bit_shift(number, -int(pos))
 
 
 @excel_math_func
 def bitxor(op_x, op_y):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   bitxor-function-c81306a1-03f9-4e89-85ac-b86c3cba10e4
-    if op_x < 0 or op_y < 0:
+    op_x, op_y = _bit_arg(op_x), _bit_arg(op_y)
+    if op_x is None or op_y is None:
         return NUM_ERROR
     return op_x ^ op_y
 
@@ -206,9 +274,13 @@ dec2oct = functools.partial(_dec2base, base=8)
 #     #   delta-function-2f763672-c959-4e07-ac33-fe03220ba432
 
 
-# def erf(value):
-#     # Excel reference: https://support.microsoft.com/en-us/office/
-#     #   erf-function-c53c7e7b-5482-4b6c-883e-56df3c9af349
+@excel_math_func
+def erf(lower_limit, upper_limit=None):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   erf-function-c53c7e7b-5482-4b6c-883e-56df3c9af349
+    if upper_limit is None:
+        return math.erf(lower_limit)
+    return math.erf(upper_limit) - math.erf(lower_limit)
 
 
 # def erf.precise(value):

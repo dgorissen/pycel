@@ -21,6 +21,7 @@ import dateutil.parser
 from pycel.excelutil import (
     coerce_to_number,
     ERROR_CODES,
+    flatten,
     is_number,
     NUM_ERROR,
     VALUE_ERROR,
@@ -42,12 +43,17 @@ TIME_CHARS = set('0123456789')
 SECS_CHARS = TIME_CHARS | {'.'}
 
 
+def _is_serial_number(value):
+    """Whether a number is in Excel's date range, which ends with 9999-12-31"""
+    return 0 <= value < DATE_MAX_INT
+
+
 def serial_number_wrapper(f):
     """Validations and conversions for date-time serial numbers"""
     @functools.wraps(f)
     @excel_helper(number_params=0)
     def wrapped(date_serial_number):
-        if date_serial_number < 0:
+        if not _is_serial_number(date_serial_number):
             return NUM_ERROR
         return f(date_serial_number)
     return wrapped
@@ -66,7 +72,7 @@ def time_value_wrapper(f):
                 return a_timevalue
         if a_timevalue is None:
             a_timevalue = 0
-        elif a_timevalue < 0:
+        elif not _is_serial_number(a_timevalue):
             return NUM_ERROR
         return f(a_timevalue)
     return wrapped
@@ -105,8 +111,12 @@ def time_from_serialnumber(serialnumber):
     hours = math.floor(at_hours)
     at_mins = (at_hours - hours) * 60
     mins = math.floor(at_mins)
-    secs = (at_mins - mins) * 60
-    return hours % 24, mins, int(round(secs - 1.1E-6, 0))
+    secs = int(round((at_mins - mins) * 60 - 1.1E-6, 0))
+    if secs == 60:
+        # rounded up to the next minute, which can be the next hour or day
+        secs = 0
+        hours, mins = divmod(hours * 60 + mins + 1, 60)
+    return hours % 24, mins, secs
 
 
 def is_leap_year(year):
@@ -135,8 +145,8 @@ def normalize_year(y, m, d):
         m -= y_plus * 12
 
     if d <= 0:
+        y, m, _ = normalize_year(y, m - 1, 1)
         d += max_days_in_month(m, y)
-        m -= 1
         y, m, d = normalize_year(y, m, d)
 
     else:
@@ -178,7 +188,12 @@ def yearfrac_basis_1(beg, end):
     #   finmath/time/daycount/DayCountConvention_ACT_ACT_YEARFRAC.java
     delta = date(*end) - date(*beg)
 
-    if delta <= 365:
+    # Excel treats the span as one year or less when the end date is no
+    # later than the same month and day of the following year.  Testing
+    # delta <= 365 instead sent spans like 2024-01-01 to 2025-01-01
+    # (366 days, including 29 Feb) to the multi-year average.  (#224)
+    if beg[0] == end[0] or (
+            end[0] == beg[0] + 1 and end[1:] <= beg[1:]):
         if (is_leap_year(beg[0]) and date(*beg) <= date(beg[0], 2, 29) or
             is_leap_year(end[0]) and date(*end) >= date(end[0], 2, 29) or
                 is_leap_year(beg[0]) and is_leap_year(end[0])):
@@ -214,8 +229,8 @@ class DateTimeFormatter:
         'mmm': lambda d: d._strftime('%b'),
         'mm': lambda d: "{:02d}".format(d.month),
         'm': lambda d: str(d.month),
-        'dddd': lambda d: d._strftime('%A'),
-        'ddd': lambda d: d._strftime('%a'),
+        'dddd': lambda d: calendar.day_name[d._weekday],
+        'ddd': lambda d: calendar.day_abbr[d._weekday],
         'dd': lambda d: "{:02d}".format(d.day),
         'd': lambda d: str(d.day),
         'hh': lambda d: "{:02d}".format(d.hour),
@@ -353,6 +368,16 @@ class DateTimeFormatter:
         return self._datetime.strftime(format)
 
     @property
+    def _weekday(self):
+        # Monday is 0. Excel counts the non-existent 1900-02-29, so before
+        # 1900-03-01 its day names are one day behind the real calendar:
+        # serial 1 (1900-01-01) is a Sunday and serial 0 a Saturday.
+        if not 0 <= self.serial_number < DATE_MAX_INT:
+            # out of the date range, like the other date codes
+            raise ValueError
+        return (math.floor(self.serial_number) + 5) % 7
+
+    @property
     def _datetime(self):
         if self._cached_datetime is None:
             try:
@@ -361,12 +386,12 @@ class DateTimeFormatter:
                     self.minute, self.second, self.microsecond)
             except ValueError:
                 if (self.year, self.month, self.day) == (1900, 1, 0):
-                    # preserve day of the week for 1900-01-00
+                    # any valid day in January 1900
                     self._cached_datetime = dt.datetime(
                         self.year, self.month, self.day + 7, self.hour,
                         self.minute, self.second, self.microsecond)
                 elif (self.year, self.month, self.day) == (1900, 2, 29):
-                    # preserve day of the week for 1900-02-29
+                    # any valid day in February 1900
                     self._cached_datetime = dt.datetime(
                         self.year, self.month, self.day - 7, self.hour,
                         self.minute, self.second, self.microsecond)
@@ -397,24 +422,24 @@ def date(year, month_, day):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   DATE-function-e36c0c8c-4104-49da-ab83-82328b832349
 
-    if not (0 <= year <= 9999):
-        return NUM_ERROR
-
+    # Excel drops the fractions, adds 1900 to years below 1900 and moves
+    # extra months into the year before it checks the year.  The day is
+    # then an offset from the first of that month, so DATE(2024, 3, 0) is
+    # the last day of February and DATE(10000, 0, 1) is 9999-12-01.
+    year, month_, day = math.floor(year), math.floor(month_), math.floor(day)
     if year < 1900:
         year += 1900
 
-    # taking into account negative month and day values
-    year, month_, day = normalize_year(year, month_, day)
+    year, month_ = divmod(year * 12 + month_ - 1, 12)
+    if not (1900 <= year <= 9999):
+        return NUM_ERROR
 
-    try:
-        result = (dt.datetime(year, month_, day) - DATE_ZERO).days
-        if result <= 60:
-            result -= 1
-    except ValueError:
-        assert (year, month_, day) == LEAP_1900_TUPLE
-        result = 60.0
+    result = (dt.datetime(year, month_ + 1, 1) - DATE_ZERO).days + day - 1
+    if year == 1900 and month_ < 2:
+        # January and February 1900 come before Excel's 1900-02-29
+        result -= 1
 
-    if result < 0:
+    if not (0 <= result < DATE_MAX_INT):
         return NUM_ERROR
     return result
 
@@ -468,14 +493,67 @@ def day(serial_number):
     return date_from_int(math.floor(serial_number))[2]
 
 
-# def days(value):
+def _date_serial(value):
+    """A date argument as a whole serial number: numbers or date text"""
+    if isinstance(value, str):
+        number = coerce_to_number(value, convert_all=True)
+        value = datevalue(value) if isinstance(number, str) else number
+        if value in ERROR_CODES:
+            return value
+    elif value is None:
+        value = 0
+    if not _is_serial_number(value):
+        return NUM_ERROR
+    return math.floor(value)
+
+
+@excel_helper(cse_params=-1)
+def days(end_date, start_date):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   days-function-57740535-d549-4395-8728-0f07bff0b9df
+    end_date = _date_serial(end_date)
+    if end_date in ERROR_CODES:
+        return end_date
+    start_date = _date_serial(start_date)
+    if start_date in ERROR_CODES:
+        return start_date
+    return end_date - start_date
 
 
-# def days360(value):
+@excel_helper(cse_params=-1)
+def days360(start_date, end_date, method=False):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   days360-function-b9a509fd-49ef-407e-94df-0cbda5718c2a
+    if isinstance(method, str):
+        if method.upper() in ('TRUE', 'FALSE'):
+            method = method.upper() == 'TRUE'
+        else:
+            method = coerce_to_number(method)
+            if isinstance(method, str):
+                return VALUE_ERROR
+    start_date = _date_serial(start_date)
+    if start_date in ERROR_CODES:
+        return start_date
+    end_date = _date_serial(end_date)
+    if end_date in ERROR_CODES:
+        return end_date
+
+    start_y, start_m, start_d = date_from_int(start_date)
+    end_y, end_m, end_d = date_from_int(end_date)
+    if method:
+        # European method: the 31st of a month becomes the 30th
+        start_d = min(start_d, 30)
+        end_d = min(end_d, 30)
+    else:
+        # U.S. (NASD) method, as Excel does it: a start date on the last
+        # day of a month becomes the 30th, and an end date on the 31st
+        # becomes the 30th if the start date is then the 30th
+        if start_d == max_days_in_month(start_m, start_y):
+            start_d = 30
+        if end_d == 31 and start_d == 30:
+            end_d = 30
+    months = (end_y - start_y) * 12 + end_m - start_m
+    return months * 30 + end_d - start_d
 
 
 @excel_helper(err_str_params=-1)
@@ -495,17 +573,21 @@ def eomonth(start_date, months):
 def months_inc(start_date, months, eomonth=False):
     if isinstance(start_date, bool) or isinstance(months, bool):
         return VALUE_ERROR
-    start_date = coerce_to_number(start_date, convert_all=True)
+    start_date = _date_serial(start_date)
+    if start_date in ERROR_CODES:
+        return start_date
     months = coerce_to_number(months, convert_all=True)
-    if isinstance(start_date, str) or isinstance(months, str):
+    if isinstance(months, str):
         return VALUE_ERROR
-    if start_date < 0:
-        return NUM_ERROR
     y, m, d = date_from_int(start_date)
-    if eomonth:
-        return date(y, m + months + 1, 1) - 1
-    else:
-        return date(y, m + months, d)
+    # Excel truncates fractional months
+    y, m = divmod(y * 12 + m - 1 + int(months), 12)
+    m += 1
+    if not 1900 <= y <= 9999:
+        return NUM_ERROR
+    # Excel stays in the target month, using its real length (Feb 1900 has 28 days)
+    last_day = calendar.monthrange(y, m)[1]
+    return date(y, m, last_day if eomonth else min(d, last_day))
 
 
 @time_value_wrapper
@@ -515,9 +597,22 @@ def hour(serial_number):
     return time_from_serialnumber(serial_number)[0]
 
 
-# def isoweeknum(value):
+@serial_number_wrapper
+def isoweeknum(serial_number):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   isoweeknum-function-1c2d0afe-d25b-4ab1-8894-8d0520e90e0e
+    return _iso_week_number(math.floor(serial_number))
+
+
+def _iso_week_number(serial_number):
+    # an ISO week belongs to the year that has its Thursday;
+    # serial number 2 is a Monday
+    thursday = serial_number - (serial_number - 2) % 7 + 3
+    if thursday < 1:
+        # serial numbers 0 and 1 are in the last week of 1899
+        return 52
+    jan_1 = date(date_from_int(thursday)[0], 1, 1)
+    return (thursday - jan_1) // 7 + 1
 
 
 @time_value_wrapper
@@ -534,9 +629,51 @@ def month(serial_number):
     return date_from_int(math.floor(serial_number))[1]
 
 
-# def networkdays(value):
+def _is_weekend(serial_number):
+    # serial number 1 is a Sunday
+    return (serial_number - 1) % 7 in (0, 6)
+
+
+def _holiday_serials(holidays):
+    """The whole serial numbers of the holidays, or an error"""
+    serials = set()
+    for holiday in flatten(holidays):
+        if holiday is None:
+            continue
+        if isinstance(holiday, str) or not is_number(holiday):
+            return holiday if holiday in ERROR_CODES else VALUE_ERROR
+        if not _is_serial_number(holiday):
+            return NUM_ERROR
+        serials.add(math.floor(holiday))
+    return serials
+
+
+def _weekdays_to(serial_number):
+    """The number of Monday to Friday days from serial number 1 up to and
+    including serial_number"""
+    weeks, days = divmod(serial_number, 7)
+    # days 1 to 6 of a week are Sunday to Friday
+    return weeks * 5 + max(days - 1, 0)
+
+
+@excel_helper(cse_params=(0, 1), number_params=(0, 1))
+def networkdays(start_date, end_date, holidays=None):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   networkdays-function-48e717bf-a7a3-495f-969e-5005e3eb18e7
+    if not (_is_serial_number(start_date) and _is_serial_number(end_date)):
+        return NUM_ERROR
+    holidays = _holiday_serials(holidays)
+    if holidays in ERROR_CODES:
+        return holidays
+
+    start_date, end_date = math.floor(start_date), math.floor(end_date)
+    sign = 1
+    if start_date > end_date:
+        start_date, end_date, sign = end_date, start_date, -1
+    count = _weekdays_to(end_date) - _weekdays_to(start_date - 1)
+    count -= sum(start_date <= holiday <= end_date and not _is_weekend(holiday)
+                 for holiday in holidays)
+    return sign * count
 
 
 # def networkdays.intl(value):
@@ -619,21 +756,69 @@ def today():
     return (dt.date.today() - DATE_ZERO.date()).days
 
 
-@serial_number_wrapper
-def weekday(serial_number):
+# return_type -> (day numbered first, number it gets), Sunday is day 0
+WEEKDAY_RETURN_TYPES = {
+    1: (0, 1), 2: (1, 1), 3: (1, 0),
+    11: (1, 1), 12: (2, 1), 13: (3, 1), 14: (4, 1),
+    15: (5, 1), 16: (6, 1), 17: (0, 1),
+}
+
+
+@excel_helper(number_params=-1)
+def weekday(serial_number, return_type=1):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   weekday-function-60e44483-2ed1-439f-8bd0-e404c190949a
-    return (math.floor(serial_number) - 1) % 7 + 1
+    if not _is_serial_number(serial_number) or return_type not in WEEKDAY_RETURN_TYPES:
+        return NUM_ERROR
+    first_day, first_number = WEEKDAY_RETURN_TYPES[return_type]
+    return (math.floor(serial_number) - 1 - first_day) % 7 + first_number
 
 
-# def weeknum(serial_number, return_Type=1):
+# return_type -> day the week starts on, Sunday is day 0
+WEEKNUM_RETURN_TYPES = {
+    1: 0, 2: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 6, 17: 0,
+}
+
+
+@excel_helper(number_params=-1)
+def weeknum(serial_number, return_type=1):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   weeknum-function-e5c43a03-b4ab-426c-b411-b18c13c75340
+    return_type = int(return_type)
+    if not _is_serial_number(serial_number) or (
+            return_type != 21 and return_type not in WEEKNUM_RETURN_TYPES):
+        return NUM_ERROR
+    serial_number = math.floor(serial_number)
+    if return_type == 21:
+        return _iso_week_number(serial_number)
+
+    # the week with January 1st is week 1, and a week starts on first_day
+    first_day = WEEKNUM_RETURN_TYPES[return_type]
+    jan_1 = date(date_from_int(serial_number)[0], 1, 1)
+    jan_1_offset = (jan_1 - 1 - first_day) % 7
+    return (serial_number - jan_1 + jan_1_offset) // 7 + 1
 
 
-# def workday(value):
+@excel_helper(cse_params=(0, 1), number_params=(0, 1))
+def workday(start_date, days, holidays=None):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   workday-function-f764a5b7-05fc-4494-9486-60d494efbf33
+    if not _is_serial_number(start_date):
+        return NUM_ERROR
+    holidays = _holiday_serials(holidays)
+    if holidays in ERROR_CODES:
+        return holidays
+
+    result = math.floor(start_date)
+    days = int(days)
+    step = 1 if days > 0 else -1
+    for _ in range(abs(days)):
+        result += step
+        while _is_weekend(result) or result in holidays:
+            result += step
+        if not _is_serial_number(result):
+            return NUM_ERROR
+    return result
 
 
 # def workday.intl(value):

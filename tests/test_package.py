@@ -8,12 +8,14 @@
 #   https://www.gnu.org/licenses/gpl-3.0.en.html
 
 import os
-from distutils.version import LooseVersion
+import sys
 from pathlib import Path
 from unittest import mock
 
 import pytest
-import restructuredtext_lint
+from docutils.core import publish_doctree
+from docutils.nodes import system_message
+from packaging.version import Version
 
 import pycel
 
@@ -31,10 +33,16 @@ def setup_py():
     with mock.patch('setuptools.setup'), mock.patch('setuptools.find_packages'):
         cwd = os.getcwd()
         os.chdir(repo_root)
-        import importlib
-        setup = importlib.import_module('setup')
-        os.chdir(cwd)
-        return setup
+        sys.path.insert(0, str(repo_root))
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location('setup', repo_root / 'setup.py')
+            setup = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(setup)
+            return setup
+        finally:
+            sys.path.pop(0)
+            os.chdir(cwd)
 
 
 def test_module_version():
@@ -42,9 +50,17 @@ def test_module_version():
 
 
 def test_module_version_components():
-    loose = LooseVersion(pycel.__version__).version
-    for component in loose:
-        assert isinstance(component, int) or component in ('a', 'b', 'rc')
+    v = Version(pycel.__version__)
+
+    # Release segment: always ints, e.g. (1, 2, 3)
+    for n in v.release:
+        assert isinstance(n, int)
+
+    # Optional pre-release segment: ('a'|'b'|'rc', int), e.g. ('rc', 1)
+    if v.pre is not None:
+        tag, num = v.pre
+        assert tag in ("a", "b", "rc")
+        assert isinstance(num, int)
 
 
 def test_docs_versions(changes_rst):
@@ -61,7 +77,7 @@ def test_docs_versions(changes_rst):
     assert pycel.version.__version__ == doc_versions[1][1:-1]
 
     for v1, v2 in zip(doc_versions[1:], doc_versions[2:]):
-        assert LooseVersion(v1[1:-1]) > LooseVersion(v2[1:-1])
+        assert Version(v1[1:-1]) > Version(v2[1:-1])
 
 
 def test_binder_requirements(setup_py):
@@ -77,11 +93,14 @@ def test_binder_requirements(setup_py):
 
 
 def test_changes_rst(changes_rst, setup_py):
-    def check_errors(to_check):
-        return [err for err in to_check if err.level > 1]
+    def check_errors(document):
+        return [
+            message for message in document.findall(system_message)
+            if message['level'] > 1
+        ]
 
-    errors = restructuredtext_lint.lint('\n'.join(changes_rst))
-    assert not check_errors(errors)
-
-    errors = restructuredtext_lint.lint(setup_py.long_description)
-    assert not check_errors(errors)
+    settings = {'halt_level': 5, 'report_level': 5}
+    assert not check_errors(publish_doctree(
+        '\n'.join(changes_rst), settings_overrides=settings))
+    assert not check_errors(publish_doctree(
+        setup_py.long_description, settings_overrides=settings))
