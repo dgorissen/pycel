@@ -108,7 +108,33 @@ class Tokenizer(tokenizer.Tokenizer):
 
     def __init__(self, formula):
         super(Tokenizer, self).__init__(formula)
+        self._remove_reference_whitespace()
         self.items = self._items()
+
+    def _remove_reference_whitespace(self):
+        """Remove the whitespace next to the ':' or '!' of a reference
+
+        Excel allows =SUM(Sheet1! A1 : A2), but the tokenizer splits the
+        reference at the spaces, which then look like intersect operators.
+        Tokenize again without them, as if they had never been there.
+        """
+        tokens = []
+        before = ''  # the last token which is not whitespace
+        for i, token in enumerate(self.items):
+            if token.type != Token.WSPACE:
+                before = token.value
+            else:
+                after = next((t.value for t in self.items[i + 1:]
+                              if t.type != Token.WSPACE), '')
+                if after.startswith((':', '!')) or (
+                        # the '!' which ends #REF! etc. is not a sheet separator
+                        before.endswith((':', '!')) and
+                        not before.endswith(self.ERROR_CODES)):
+                    continue
+            tokens.append(token)
+
+        if len(tokens) != len(self.items):
+            super(Tokenizer, self).__init__('=' + ''.join(t.value for t in tokens))
 
     def _items(self):
         """Convert to use our Token"""

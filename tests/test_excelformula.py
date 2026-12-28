@@ -23,6 +23,7 @@ from pycel.excelformula import (
     FormulaEvalError,
     FormulaParserError,
     Token,
+    Tokenizer,
     UnknownFunction,
 )
 from pycel.excelutil import (
@@ -68,6 +69,34 @@ range_inputs = [
         '=SUM(B5:B15 A7:D7)',
         'B5:B15|A7:D7| |SUM',
         'sum_(_R_(str(_REF_("B5:B15") & _REF_("A7:D7"))))'),
+    FormulaTest(
+        '=SUM( sheet1!A1:A2)',
+        'sheet1!A1:A2|SUM',
+        'sum_(_R_("sheet1!A1:A2"))'),
+    FormulaTest(
+        '=SUM(sheet1!A1:A2 )',
+        'sheet1!A1:A2|SUM',
+        'sum_(_R_("sheet1!A1:A2"))'),
+    FormulaTest(
+        '=SUM(sheet1! A1:A2)',
+        'sheet1!A1:A2|SUM',
+        'sum_(_R_("sheet1!A1:A2"))'),
+    FormulaTest(
+        '=SUM(sheet1 !A1:A2)',
+        'sheet1!A1:A2|SUM',
+        'sum_(_R_("sheet1!A1:A2"))'),
+    FormulaTest(
+        '=SUM(sheet1!A1 :A2)',
+        'sheet1!A1:A2|SUM',
+        'sum_(_R_("sheet1!A1:A2"))'),
+    FormulaTest(
+        '=SUM(sheet1!A1: A2)',
+        'sheet1!A1:A2|SUM',
+        'sum_(_R_("sheet1!A1:A2"))'),
+    FormulaTest(
+        '=SUM(sheet1!A1 : A2)',
+        'sheet1!A1:A2|SUM',
+        'sum_(_R_("sheet1!A1:A2"))'),
     FormulaTest(
         '=SUM((A:A,1:1))',
         'A:A|1:1|,|SUM',
@@ -543,6 +572,40 @@ def test_multi_area_ranges(excel, ATestCell):
             'dname': (('$A$1', 's1'), ('$A$3:$A$4', 's2'))}):
         excel_formula = ExcelFormula('=sum(dname)', cell=cell)
         assert excel_formula.ast.emit == 'sum_(_C_("s1!A1"), _R_("s2!A3:A4"))'
+
+
+@pytest.mark.parametrize(
+    'spaced, formula', (
+        ('=A1 : B2', '=A1:B2'),
+        ('=A1  :  B2', '=A1:B2'),
+        ('=A1 :\nB2', '=A1:B2'),
+        ('=1 : 2', '=1:2'),
+        ('=SUM(A : B)', '=SUM(A:B)'),
+        ("='a sheet' ! A1 : B2", "='a sheet'!A1:B2"),
+        ('=s!A1 : s!B2', '=s!A1:s!B2'),
+        ('=SUM(OFFSET(A1,1,0) : B2)', '=SUM(OFFSET(A1,1,0):B2)'),
+        ('=SUM(A1 : OFFSET(A1,1,0))', '=SUM(A1:OFFSET(A1,1,0))'),
+        ('=SUM(A1 : B2 C1 : D2)', '=SUM(A1:B2 C1:D2)'),
+    )
+)
+def test_whitespace_in_references(spaced, formula):
+    def tokens(a_formula):
+        return [(t.value, t.type, t.subtype) for t in Tokenizer(a_formula).items]
+
+    assert tokens(spaced) == tokens(formula)
+
+
+@pytest.mark.parametrize(
+    'formula', (
+        '=#REF! A1:B2',
+        '=A1:B2 #REF!',
+        '=(A1:B2) A1:B2',
+        '="a :" & " !b"',
+    )
+)
+def test_whitespace_not_in_references(formula):
+    values = [t.value for t in Tokenizer(formula).items]
+    assert any(' ' in value for value in values)
 
 
 def test_str():
