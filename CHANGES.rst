@@ -104,6 +104,8 @@ Fixed
   binary search (=LOOKUP(2,1/(A1:A8="x"),B1:B8), =MATCH(1E+306,A1:A8))
 * Fixed INDEX(), VLOOKUP() and HLOOKUP() to round a fractional row or column number
   down, as Excel does, instead of raising TypeError (=INDEX(A1:A8,5/2))
+* Fixed OFFSET() to drop the fraction of rows, cols, height and width, as Excel
+  does, instead of raising ValueError (=OFFSET(A1,3/2,0) is A2)
 * Fixed validate_serialized() printing the same value twice in mismatch reports
 * Fixed the date functions to return #NUM! for dates after 9999-12-31, instead of
   a number or an exception, and WORKDAY() to stop there instead of hanging
