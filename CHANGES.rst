@@ -95,6 +95,8 @@ Fixed
   with TRUE, and the criteria TRUE does not take a cell with 1
 * Fixed ``<>`` criteria with a wildcard, such as "<>a*", in COUNTIF(), SUMIFS() and
   the other criteria functions, which took the wildcard as a plain character
+* Fixed COUNTIF(), SUMIF(), AVERAGEIF() and the other criteria functions to take
+  an empty cell as the criteria 0, as Excel does, instead of raising ValueError
 * Fixed SUMIFS()/AVERAGEIFS()/COUNTIFS()/MAXIFS()/MINIFS() to return #VALUE!
   for unpaired or missing criteria arguments instead of raising AssertionError
   (which is stripped under ``python -O``)
