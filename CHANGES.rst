@@ -45,6 +45,10 @@ Changed
 Fixed
 -----
 
+* Fixed ``~`` before a wildcard, such as "a~*c", in COUNTIF(), MATCH(), VLOOKUP() and
+  the other criteria and lookup functions, which looked for the ``~`` as well
+* Fixed wildcards not matching text with a line break, and a criteria with a line
+  break raising AttributeError
 * Fixed SLOPE(), INTERCEPT() and FORECAST() to ignore a pair in which a cell is empty,
   text or a logical value, instead of returning #VALUE!
 * Fixed formulas with a line break inside a string failing to compile
