@@ -45,6 +45,8 @@ Changed
 Fixed
 -----
 
+* Fixed SUMIF(), SUMIFS(), AVERAGEIF(), AVERAGEIFS(), MAXIFS() and MINIFS() to ignore
+  the logical values in the cells they sum, average or compare
 * Fixed SLOPE(), INTERCEPT() and FORECAST() to ignore a pair in which a cell is empty,
   text or a logical value, instead of returning #VALUE!
 * Fixed formulas with a line break inside a string failing to compile

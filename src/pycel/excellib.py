@@ -43,7 +43,7 @@ else:  # pragma: no cover
         return np.prod(list(values))
 
 
-def _numerics(*args, keep_bools=False, to_number=lambda x: x):
+def _numerics(*args, to_number=lambda x: x):
     # ignore non numeric cells
     args = tuple(flatten(args))
     error = next((x for x in args if x in ERROR_CODES), None)
@@ -51,9 +51,7 @@ def _numerics(*args, keep_bools=False, to_number=lambda x: x):
         # return the first error in the list
         return error
     else:
-        args = (
-            to_number(a) for a in args if keep_bools or not isinstance(a, bool)
-        )
+        args = (to_number(a) for a in args if not isinstance(a, bool))
         return tuple(x for x in args if isinstance(x, (int, float)))
 
 
@@ -534,10 +532,7 @@ def sumifs(sum_range, *args):
     if isinstance(coords, str):
         return coords
 
-    numerics = _numerics(
-        (sum_range[r][c] for r, c in coords),
-        keep_bools=True
-    )
+    numerics = _numerics(sum_range[r][c] for r, c in coords)
     # _numerics returns the first error code found in the range
     if isinstance(numerics, str):
         return numerics
