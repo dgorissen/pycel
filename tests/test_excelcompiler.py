@@ -34,8 +34,9 @@ from pycel.excelutil import (
     list_like,
     NA_ERROR,
     NULL_ERROR,
+    QuotedErrorText,
 )
-from pycel.excelwrapper import ExcelWrapper
+from pycel.excelwrapper import _OpxRange, ExcelWrapper
 
 
 # ::TODO:: need some rectangular ranges for testing
@@ -1452,3 +1453,41 @@ def test_aggregates_logical_arguments_serialization(tmp_path, extension):
     compiler.to_file(path)
     from_file = ExcelCompiler.from_file(path)
     assert [from_file.evaluate(f'Sheet!B{row}') for row in (1, 2, 3)] == expected
+
+
+def test_quoted_error_text_to_file(tmp_path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'S'
+    ws['A1'] = 1
+    ws['B1'] = '="#N/A"'
+    ws['C1'] = '=IF(A1=1,B1,"x")'
+    compiler = ExcelCompiler(excel=wb)
+    assert compiler.evaluate('S!C1') == '#N/A'
+    compiler.trim_graph(['S!A1'], ['S!C1'])
+    path = str(tmp_path / 'quoted.yml')
+    compiler.to_file(path)
+    assert '#N/A' in Path(path).read_text()
+    assert ExcelCompiler.from_file(path).evaluate('S!C1') == '#N/A'
+
+
+def test_saved_error_text_is_not_an_error(tmp_path):
+    # Cached string values and literal text cells spelling an error code
+    # are text; a real error cell stays an error.
+    for data_type, expected in (('s', QuotedErrorText), ('e', str)):
+        cell = mock.Mock(value='#N/A', data_type=data_type)
+        assert type(_OpxRange.cell_value(cell)) is expected
+
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'] = '#N/A'
+    ws['A1'].data_type = 's'
+    ws['B1'] = '=ISERROR(A1)'
+    ws['C1'] = '#DIV/0!'
+    ws['C1'].data_type = 'e'
+    ws['D1'] = '=ISERROR(C1)'
+    path = str(tmp_path / 'saved.xlsx')
+    wb.save(path)
+    compiler = ExcelCompiler(path)
+    assert compiler.evaluate('Sheet!B1') is False
+    assert compiler.evaluate('Sheet!D1') is True

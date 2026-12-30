@@ -29,6 +29,9 @@ class QuotedErrorText(str):
 
 
 class _ErrorCodes(frozenset):
+    # Check errors with `value in ERROR_CODES`, not only
+    # `value == NA_ERROR`: equality cannot tell quoted error text
+    # (QuotedErrorText) from a real error operand.
     def __contains__(self, value):
         return not isinstance(value, QuotedErrorText) and super().__contains__(value)
 

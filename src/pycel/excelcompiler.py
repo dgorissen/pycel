@@ -30,6 +30,7 @@ from pycel.excelutil import (
     is_address,
     iterative_eval_tracker,
     list_like,
+    QuotedErrorText,
 )
 from pycel.excelwrapper import ExcelOpxWrapper, ExcelOpxWrapperNoData
 
@@ -215,6 +216,11 @@ class ExcelCompiler:
             with open(filename, 'w') as f:
                 ymlo = YAML()
                 ymlo.width = 120
+                # Quoted error text serializes as a plain string
+                ymlo.representer.add_representer(
+                    QuotedErrorText,
+                    lambda representer, data: representer.represent_str(
+                        str(data)))
                 ymlo.dump(extra_data, f)
         else:
             with open(filename, 'w') as f:
