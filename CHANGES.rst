@@ -47,6 +47,8 @@ Changed
 Fixed
 -----
 
+* Fixed TEXT() returning #VALUE! for a format with a currency or locale tag, such as
+  "[$€-407]#,##0" or "[$-409]d-mmm-yy"
 * Fixed SUMIF(), SUMIFS(), AVERAGEIF(), AVERAGEIFS(), MAXIFS() and MINIFS() to ignore
   the logical values in the cells they sum, average or compare
 * Fixed SLOPE(), INTERCEPT() and FORECAST() to ignore a pair in which a cell is empty,
