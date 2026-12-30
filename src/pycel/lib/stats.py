@@ -388,7 +388,10 @@ def intercept(Y, X):
 def large(array, k):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   large-function-3af0af19-1190-42bb-bb8b-01672ec00a64
-    data = _numerics(array, to_number=coerce_to_number)
+    if not list_like(array):
+        # text is only taken as a number if it is the argument itself
+        array = coerce_to_number(array)
+    data = _numerics(array)
     if isinstance(data, str):
         return data
 
@@ -886,7 +889,10 @@ def slope(Y, X):
 def small(array, k):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   small-function-17da8222-7c82-42b2-961b-14c45384df07
-    data = _numerics(array, to_number=coerce_to_number)
+    if not list_like(array):
+        # text is only taken as a number if it is the argument itself
+        array = coerce_to_number(array)
+    data = _numerics(array)
     if isinstance(data, str):
         return data
 

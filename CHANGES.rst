@@ -47,6 +47,7 @@ Changed
 Fixed
 -----
 
+* Fixed LARGE() and SMALL() to ignore a cell with a number stored as text
 * Fixed TEXT() returning #VALUE! for a format with a currency or locale tag, such as
   "[$€-407]#,##0" or "[$-409]d-mmm-yy"
 * Fixed SUMIF(), SUMIFS(), AVERAGEIF(), AVERAGEIFS(), MAXIFS() and MINIFS() to ignore

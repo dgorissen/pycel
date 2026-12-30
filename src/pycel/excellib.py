@@ -46,7 +46,7 @@ else:  # pragma: no cover
         return result
 
 
-def _numerics(*args, to_number=lambda x: x):
+def _numerics(*args):
     # ignore non numeric cells
     args = tuple(flatten(args))
     error = next((x for x in args if x in ERROR_CODES), None)
@@ -54,8 +54,10 @@ def _numerics(*args, to_number=lambda x: x):
         # return the first error in the list
         return error
     else:
-        args = (to_number(a) for a in args if not isinstance(a, bool))
-        return tuple(x for x in args if isinstance(x, (int, float)))
+        return tuple(
+            x for x in args
+            if isinstance(x, (int, float)) and not isinstance(x, bool)
+        )
 
 
 @excel_math_func
