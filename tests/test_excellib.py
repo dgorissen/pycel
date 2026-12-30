@@ -760,6 +760,7 @@ def test_sumifs(data, result):
         ((1, 2, 3, 4), 24),
         ((1, 2, 3, True), 0),
         ((((1, 2), (3, 4)), ((1, 3), (2, 4))), 29),
+        ((((2 ** 31, -2 ** 31),), ((2 ** 32, 2 ** 32),)), 0),
         ((((3, 4), (8, 6), (1, 9)), ((2, 7), (6, 7), (5, 3))), 156),
         ((((1, 2), (3, None)), ((1, 3), (2, 4))), 13),
         ((((1, 2), (3, 4)), ((1, 3), (2, '4'))), 13),
@@ -773,6 +774,22 @@ def test_sumifs(data, result):
 )
 def test_sumproduct(args, result):
     assert sumproduct(*args) == result
+
+
+def test_sumproduct_numpy_float():
+    result = sumproduct(((np.float64(1.5),),), ((2,),))
+    assert result == 3
+    assert not isinstance(result, np.generic)
+
+
+@pytest.mark.parametrize('weight', (2 ** 31, 2 ** 32))
+def test_sumproduct_large_weights(weight):
+    # A weighted average of two identical values must equal that value.
+    wb = Workbook()
+    ws = wb.active
+    ws.append([weight, 2 ** 32, '=SUMPRODUCT(A1:A2,B1:B2)/SUM(A1:A2)'])
+    ws.append([weight, 2 ** 32])
+    assert ExcelCompiler(excel=wb).evaluate('Sheet!C1') == 2 ** 32
 
 
 @pytest.mark.parametrize(

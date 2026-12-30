@@ -168,6 +168,8 @@ Fixed
   (ROUND(25,-1) is 30, not 20), as Excel does
 * Fixed TRUNC() dropping the last kept digit (TRUNC(19.99,2) is 19.99, not
   19.98) and raising OverflowError for a large num_digits (TRUNC(1.5,400))
+* Fixed SUMPRODUCT() returning a negative number or zero for positive integer
+  ranges when a product overflows a signed 64-bit integer (#274)
 * Fixed SUMPRODUCT() of whole numbers being ignored by SUM(), AVERAGE(), MAX(),
   COUNT(), SUMIF() and ISNUMBER(), because the result was a numpy integer
 * Fixed ROUND(), ROUNDUP(), ROUNDDOWN() and TRUNC() raising decimal.InvalidOperation
