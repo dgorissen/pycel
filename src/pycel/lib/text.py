@@ -51,6 +51,10 @@ class TextFormat:
     RE_COLOR = re.compile(
         r'\[(black|blue|cyan|green|magenta|red|white|yellow|'
         r'color\s*0*(?:[1-9]|[1-4][0-9]|5[0-6]))\s*\]', re.IGNORECASE)
+    # [$symbol-localeid]: the currency symbol shows, the locale id (in hex) does not
+    RE_LOCALE = re.compile(r'\[\$([^-\]]*)(?:-([^\]]*))?\]')
+    # no id, an English one (ending in 09), or a system date or time (F400, F800)
+    RE_ENGLISH = re.compile(r'([0-9a-f]*[048c]09|0?9|f[48]00)?', re.IGNORECASE)
 
     class TokenType(Enum):
         STRING = 1
@@ -85,6 +89,14 @@ class TextFormat:
                 for i in range(len(to_match) - 1):
                     next(stream)
                 return matched if to_match == 'a/p' else to_match
+        return None
+
+    @classmethod
+    def _find_locale(cls, format, position):
+        tag = cls.RE_LOCALE.match(format, position)
+        # names of months and days are only known in English (language id 09)
+        if tag and (tag.group(1) or cls.RE_ENGLISH.fullmatch(tag.group(2) or '')):
+            return tag
         return None
 
     @classmethod
@@ -239,6 +251,15 @@ class TextFormat:
                 color = self.RE_COLOR.match(format, element.position)
                 for _ in range(color.end() - element.position - 1):
                     next(stream)
+
+            elif element.code == '[' and element.next_code == '$' and (
+                    self._find_locale(format, element.position)):
+                tag = self._find_locale(format, element.position)
+                for _ in range(tag.end() - element.position - 1):
+                    next(stream)
+                if tag.group(1):
+                    tokens.append(self.Token(
+                        tag.group(1), self.TokenType.STRING, element.position))
 
             elif element.code == '[' and element.next_code in set('hms'):
                 element = next(stream)
