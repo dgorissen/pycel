@@ -10,6 +10,7 @@
 """
 Python equivalents of Statistics Excel functions
 """
+import collections
 import math
 import sys
 from heapq import nlargest, nsmallest
@@ -642,9 +643,23 @@ def minifs(min_range, *args):
     #   mode-mult-function-50fd9464-b2ba-4191-b57a-39446689ae8c
 
 
-# def mode.sngl(value):
+def mode(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   mode-function-e45192ce-9122-4980-82ed-4bdc34973120
+    return mode_sngl(*args)
+
+
+def mode_sngl(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   mode-sngl-function-f1267c16-66c6-4386-959f-8fba5f8bb7f8
+    data = _numerics(*args)
+    if isinstance(data, str):
+        return data
+
+    # of the numbers which are as frequent, the one that comes first is taken
+    number, frequency = max(
+        collections.Counter(data).items(), key=lambda item: item[1], default=(0, 0))
+    return number if frequency > 1 else NA_ERROR
 
 
 # def negbinom.dist(value):
@@ -786,14 +801,51 @@ def normsinv(probability):
     #   pearson-function-0c3e30fc-e5af-49c4-808a-3ef66e034c18
 
 
-# def percentile.exc(value):
+def _percentile(array, position_of):
+    """Interpolate between the sorted numbers in array
+
+    :param array: the data
+    :param position_of: function which gets the count of the numbers and returns
+        the position, 0 is the smallest number
+    """
+    data = _numerics(array)
+    if isinstance(data, str):
+        return data
+
+    position = position_of(len(data))
+    if not 0 <= position <= len(data) - 1:
+        return NUM_ERROR
+
+    data = sorted(data)
+    index = int(position)
+    if index == position:
+        return data[index]
+    return data[index] + (position - index) * (data[index + 1] - data[index])
+
+
+@excel_helper(cse_params=1, number_params=1)
+def percentile(array, k):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   percentile-function-91b43a53-543c-4708-93de-d626debdddca
+    return percentile_inc(array, k)
+
+
+@excel_helper(cse_params=1, number_params=1)
+def percentile_exc(array, k):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   percentile-exc-function-bbaa7204-e9e1-4010-85bf-c31dc5dce4ba
+    if not 0 < k < 1:
+        return NUM_ERROR
+    return _percentile(array, lambda count: k * (count + 1) - 1)
 
 
-# def percentile.inc(value):
+@excel_helper(cse_params=1, number_params=1)
+def percentile_inc(array, k):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   percentile-inc-function-680f9539-45eb-410b-9a5e-c1355e5fe2ed
+    if not 0 <= k <= 1:
+        return NUM_ERROR
+    return _percentile(array, lambda count: k * (count - 1))
 
 
 # def percentrank.exc(value):
@@ -840,24 +892,54 @@ def permut(number, number_chosen):
     #   prob-function-9ac30561-c81c-4259-8253-34f0a238fc49
 
 
-# def quartile.exc(value):
+@excel_helper(cse_params=1, number_params=1)
+def quartile(array, quart):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   quartile-function-93cf8f62-60cd-4fdb-8a92-8451041e1a2a
+    return quartile_inc(array, quart)
+
+
+@excel_helper(cse_params=1, number_params=1)
+def quartile_exc(array, quart):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   quartile-exc-function-5a355b7a-840b-4a01-b0f1-f538c2864cad
+    return percentile_exc(array, math.floor(quart) / 4)
 
 
-# def quartile.inc(value):
+@excel_helper(cse_params=1, number_params=1)
+def quartile_inc(array, quart):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   quartile-inc-function-1bbacc80-5075-42f1-aed6-47d735c4819d
+    return percentile_inc(array, math.floor(quart) / 4)
 
 
-# def rank.avg(value):
+@excel_helper(cse_params=(0, 2), number_params=(0, 2))
+def rank(number, ref, order=0):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   rank-function-6a2fc49d-1831-4a03-9d8c-c279cf99f723
+    return rank_eq(number, ref, order)
+
+
+@excel_helper(cse_params=(0, 2), number_params=(0, 2))
+def rank_avg(number, ref, order=0):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   rank-avg-function-bd406a6f-eb38-4d73-aa8e-6d1c3c72e83a
+    first = rank_eq(number, ref, order)
+    if isinstance(first, str):
+        return first
+    return first + (_numerics(ref).count(number) - 1) / 2
 
 
-# def rank.eq(value):
+@excel_helper(cse_params=(0, 2), number_params=(0, 2))
+def rank_eq(number, ref, order=0):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   rank-eq-function-284858ce-8ef6-450e-b662-26245be04a40
+    data = _numerics(ref)
+    if number not in data:
+        return NA_ERROR
+    if order:
+        return 1 + sum(1 for x in data if x < number)
+    return 1 + sum(1 for x in data if x > number)
 
 
 # def rsq(value):
