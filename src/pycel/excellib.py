@@ -10,6 +10,7 @@
 """
 Python equivalents of various excel functions
 """
+import functools
 import math
 import random
 import sys
@@ -58,6 +59,66 @@ def _numerics(*args):
             x for x in args
             if isinstance(x, (int, float)) and not isinstance(x, bool)
         )
+
+
+def _growth(rate, nper, type_):
+    """The growth of a balance and of the payments of 1 over all periods"""
+    if rate == 0:
+        return 1, nper
+    if rate > -1:
+        # exact for a small rate too, where 1 + rate is rounded
+        interest = math.expm1(nper * math.log1p(rate))
+    else:
+        interest = (1 + rate) ** nper - 1
+    # a payment at the beginning of a period gets the interest of this period
+    due = 1 + rate if type_ else 1
+    return 1 + interest, due * interest / rate
+
+
+def _financial(f):
+    """Return the error of Excel if there is no result"""
+    @functools.wraps(f)
+    def wrapper(*args):
+        try:
+            result = f(*args)
+        except (OverflowError, ValueError, ZeroDivisionError):
+            return NUM_ERROR
+        if isinstance(result, str):
+            return result
+        return NUM_ERROR if isinstance(result, complex) or not math.isfinite(result) else result
+    return wrapper
+
+
+def _solve_rate(balance, guess):
+    """Find the interest rate for which the balance is zero (Newton's method)
+
+    :param balance: function which returns the balance and its slope for a rate
+    :param guess: the rate to start with
+    """
+    rate = guess
+    if rate <= -1:
+        return NUM_ERROR
+    try:
+        value, slope = balance(rate)
+        for _ in range(100):
+            # a rate can not be below -1, so stay above it
+            step = change = min(value / slope, (rate + 1) / 2)
+            while abs(change) >= 1E-10:
+                try:
+                    new_value, new_slope = balance(rate - change)
+                    if abs(new_value) < abs(value):
+                        break
+                except OverflowError:
+                    pass
+                # this step went too far
+                change /= 2
+            else:
+                # there is no better rate, but it can still be a wrong one
+                return rate - change if abs(step) < 1E-6 else NUM_ERROR
+            rate, value, slope = rate - change, new_value, new_slope
+    except (OverflowError, ZeroDivisionError):
+        pass
+    return NUM_ERROR
 
 
 @excel_math_func
@@ -289,10 +350,64 @@ def gcd(*args):
 
 
 @excel_math_func
+@_financial
+def fv(rate, nper, pmt, pv=0, type_=0):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   fv-function-2eef9f44-a084-4c61-bdd8-4fe4bb1b71b3
+    growth, payments = _growth(rate, nper, type_)
+    return -(pv * growth + pmt * payments)
+
+
+@excel_math_func
 def int_(value1):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   INT-function-A6C4AF9E-356D-4369-AB6A-CB1FD9D343EF
     return math.floor(value1)
+
+
+@excel_math_func
+@_financial
+def ipmt(rate, per, nper, pv, fv=0, type_=0):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   ipmt-function-5cce0ad6-8402-4a41-8d29-61a0b054cb6f
+    if not 1 <= per <= nper:
+        return NUM_ERROR
+    if type_ and per == 1:
+        # the first payment is made before there is any interest
+        return 0
+
+    # interest on the balance after the previous payment
+    growth, payments = _growth(rate, per - 1, type_)
+    balance = pv * growth + pmt(rate, nper, pv, fv, type_) * payments
+    if type_:
+        # this payment was made one period before the interest is due
+        balance /= 1 + rate
+    return -balance * rate
+
+
+def irr(values, guess=0.1):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   irr-function-64925eaa-9988-495b-b290-3ad0c163c1bc
+    cashflow = _numerics(values)
+    if isinstance(cashflow, str):
+        return cashflow
+    guess = coerce_to_number(0.1 if guess is None else guess, convert_all=True)
+    if isinstance(guess, str):
+        return guess if guess in ERROR_CODES else VALUE_ERROR
+
+    # without money that is paid and money that is received, there is no rate
+    if not any(x < 0 for x in cashflow) or not any(x > 0 for x in cashflow):
+        return NUM_ERROR
+
+    def balance(rate):
+        discount = 1 / (1 + rate)
+        value = slope = 0
+        for x in reversed(cashflow):
+            slope = slope * discount + value
+            value = value * discount + x
+        return value, -slope * discount ** 2
+
+    return _solve_rate(balance, guess)
 
 
 def lcm(*args):
@@ -350,6 +465,17 @@ def mround(number, multiple):
     return _times(multiple, math.floor(_multiples(number, multiple) + 0.5))
 
 
+@excel_math_func
+@_financial
+def nper(rate, pmt, pv, fv=0, type_=0):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   nper-function-240535b5-6653-4d2d-bfcf-b6a38151d815
+    if rate == 0:
+        return -(pv + fv) / pmt
+    payment = pmt * (1 + rate if type_ else 1)
+    return math.log1p(-(pv + fv) * rate / (payment + pv * rate)) / math.log1p(rate)
+
+
 @excel_helper(cse_params=None, err_str_params=-1, number_params=0)
 def npv(rate, *args):
     # Excel reference: https://support.microsoft.com/en-us/office/
@@ -403,6 +529,28 @@ def power(number, power):
 
 
 @excel_math_func
+@_financial
+def pmt(rate, nper, pv, fv=0, type_=0):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   pmt-function-0214da64-9a63-4996-bc20-214433fa6441
+    if nper == 0:
+        return NUM_ERROR
+    growth, payments = _growth(rate, nper, type_)
+    return -(pv * growth + fv) / payments
+
+
+@excel_math_func
+@_financial
+def ppmt(rate, per, nper, pv, fv=0, type_=0):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   ppmt-function-c370d9e3-7749-4ca4-beea-b06c6ac95e1b
+    interest = ipmt(rate, per, nper, pv, fv, type_)
+    if isinstance(interest, str):
+        return interest
+    return pmt(rate, nper, pv, fv, type_) - interest
+
+
+@excel_math_func
 def pv(rate, nper, pmt, fv=0, type_=0):
     #  Excel reference: https://support.microsoft.com/en-us/office/
     #   pv-function-23879d31-0e02-4321-be01-da16e8168cbd
@@ -451,6 +599,32 @@ def randbetween(bottom, top):
     low = math.ceil(bottom)
     # with no integer between bottom and top, Excel returns bottom rounded up
     return random.randint(low, max(low, math.floor(top)))
+
+
+@excel_math_func
+def rate(nper, pmt, pv, fv=0, type_=0, guess=0.1):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   rate-function-9f665657-4a7e-4bb7-a030-83fc59e748ce
+    if nper <= 0:
+        return NUM_ERROR
+
+    def balance(rate):
+        # the present value of all payments, and its slope
+        discount, payments = _growth(rate, -nper, 0)
+        payments *= -1
+        discount_slope = -nper * discount / (1 + rate)
+        if abs(rate) < 1E-6:
+            # the slope for a rate of 0, the exact formula is not accurate here
+            payments_slope = -nper * (nper + 1) / 2
+        else:
+            payments_slope = -(discount_slope + payments) / rate
+        if type_:
+            payments_slope = payments_slope * (1 + rate) + payments
+            payments *= 1 + rate
+        return (pv + pmt * payments + fv * discount,
+                pmt * payments_slope + fv * discount_slope)
+
+    return _solve_rate(balance, guess)
 
 
 @excel_math_func

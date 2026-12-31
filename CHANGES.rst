@@ -32,6 +32,7 @@ Added
 
 * Added MEDIAN(), STDEV(), STDEV.S(), STDEV.P(), STDEVP(), VAR(), VAR.S(), VAR.P() and
   VARP() functions
+* Added PMT(), IPMT(), PPMT(), FV(), NPER(), RATE() and IRR()
 * Added SWITCH() function
 * Added defined names as addresses for ExcelCompiler.evaluate() and
   ExcelCompiler.set_value() (#153)

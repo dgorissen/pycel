@@ -30,20 +30,27 @@ from pycel.excellib import (
     floor,
     floor_math,
     floor_precise,
+    fv,
     gcd,
     int_,
+    ipmt,
+    irr,
     lcm,
     ln,
     log,
     mod,
     mround,
+    nper,
     npv,
     odd,
+    pmt,
     power,
+    ppmt,
     pv,
     quotient,
     rand,
     randbetween,
+    rate,
     round_,
     rounddown,
     roundup,
@@ -56,6 +63,7 @@ from pycel.excellib import (
 )
 from pycel.excelutil import (
     DIV0,
+    ERROR_CODES,
     NA_ERROR,
     NAME_ERROR,
     NUM_ERROR,
@@ -947,3 +955,99 @@ def test_sum_():
 
     assert DIV0 == sum_(DIV0)
     assert DIV0 == sum_((2, DIV0))
+
+
+# a loan of 200000 over 30 years at 5 % per year, and other examples which
+# have been compared with LibreOffice
+@pytest.mark.parametrize(
+    'function, args, expected', (
+        (pmt, (0.05 / 12, 360, 200000), -1073.643246),
+        (pmt, (0.05 / 12, 360, 200000, 0, 1), -1069.188295),
+        (pmt, (0.05, 24, 10000, 500, 1), -700.8994837),
+        (pmt, (0, 24, 10000, 200), -425),
+        (pmt, ('5%', '10', 100), -12.95045750),
+        (pmt, (0.05, 0, 100), NUM_ERROR),
+        (pmt, ('x', 10, 100), VALUE_ERROR),
+        (pmt, (DIV0, 10, 100), DIV0),
+        (fv, (0.05, 10, -100), 1257.789254),
+        (fv, (0.05, 10, -100, -1000, 1), 2949.573343),
+        (fv, (0, 10, -100, -1000), 2000),
+        (fv, (1, 2000, -100), NUM_ERROR),
+        (nper, (0.01, -500, 10000), 22.42574188),
+        (nper, (0, -500, 10000), 20),
+        (nper, (0.05, -1, 1000), NUM_ERROR),
+        (nper, (0, 0, 1000), NUM_ERROR),
+        (ipmt, (0.05 / 12, 1, 360, 200000), -833.3333333),
+        (ipmt, (0.05 / 12, 360, 360, 200000), -4.454951228),
+        (ipmt, (0.05 / 12, 1, 360, 200000, 0, 1), 0),
+        (ipmt, (0.05, 2, 24, 10000, 500, 1), -464.9550258),
+        (ipmt, (0.05, 0, 24, 10000), NUM_ERROR),
+        (ipmt, (0.05, 25, 24, 10000), NUM_ERROR),
+        (ppmt, (0.05 / 12, 1, 360, 200000), -240.3099126),
+        (ppmt, (0, 3, 10, 200), -20),
+        (ppmt, (0.05, 25, 24, 10000), NUM_ERROR),
+        (rate, (48, -200, 8000), 0.007701472),
+        (rate, (4, 0, -100, 121), 0.048808848),
+        (rate, (12, -100, 1200), 0),
+        (rate, (5, 100, -450, 50, 1), 0.097632806),
+        (rate, (360, -1000, 200000), 0.003655927953),
+        (rate, (12, 100, 1000), NUM_ERROR),
+        (rate, (0, -100, 1000), NUM_ERROR),
+    )
+)
+def test_loan_functions(function, args, expected):
+    if expected in ERROR_CODES:
+        assert function(*args) == expected
+    else:
+        assert function(*args) == pytest.approx(expected, rel=1E-6, abs=1E-9)
+
+
+@pytest.mark.parametrize('type_', (0, 1))
+@pytest.mark.parametrize('interest', (0.004, 0, -0.02))
+def test_loan_functions_are_consistent(interest, type_):
+    payment = pmt(interest, 24, 10000, -500, type_)
+    assert fv(interest, 24, payment, 10000, type_) == pytest.approx(-500)
+    assert pv(interest, 24, payment, -500, type_) == pytest.approx(10000)
+    assert nper(interest, payment, 10000, -500, type_) == pytest.approx(24)
+    assert rate(24, payment, 10000, -500, type_) == pytest.approx(interest, abs=1E-9)
+
+    # pay the loan back month by month
+    balance = 10000
+    for period in range(1, 25):
+        interest_part = ipmt(interest, period, 24, 10000, -500, type_)
+        assert interest_part + ppmt(
+            interest, period, 24, 10000, -500, type_) == pytest.approx(payment)
+        if type_ == 0:
+            assert interest_part == pytest.approx(-balance * interest)
+            balance = balance * (1 + interest) + payment
+        else:
+            if period > 1:
+                assert interest_part * (1 + interest) == pytest.approx(-balance * interest)
+            balance = (balance + payment) * (1 + interest)
+    assert balance == pytest.approx(500)
+
+
+@pytest.mark.parametrize(
+    'args, expected', (
+        # the examples of the Excel documentation
+        ((((-70000, 12000, 15000, 18000, 21000), ), ), -0.021244848),
+        ((((-70000, 12000, 15000, 18000, 21000, 26000), ), ), 0.086630948),
+        ((((-70000, 12000, 15000), ), -0.1), -0.443506941),
+
+        ((((-100, ), (None, ), ('x', ), (True, ), (110, )), None), 0.1),
+        ((((-100, 110), ), '20%'), 0.1),
+        ((((-1000, 200), ), ), -0.8),
+        ((((-100, 1000), ), ), 9),
+        ((((100, 110), ), ), NUM_ERROR),
+        ((((3, -1.5, 7, 3), ), ), NUM_ERROR),
+        ((((-100, 110), ), -1), NUM_ERROR),
+        ((((-100, 110), ), 'x'), VALUE_ERROR),
+        ((((-100, 110), ), DIV0), DIV0),
+        ((((-100, NA_ERROR), ), ), NA_ERROR),
+    )
+)
+def test_irr(args, expected):
+    if expected in ERROR_CODES:
+        assert irr(*args) == expected
+    else:
+        assert irr(*args) == pytest.approx(expected, rel=1E-6)
