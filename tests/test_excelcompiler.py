@@ -1323,6 +1323,8 @@ def _logical_args_compiler(formula, array=False):
         ('=VARP(FALSE,4)', 4),
         ('=_xlfn.VAR.S(FALSE,4)', 8),
         ('=_xlfn.VAR.P(FALSE,4)', 4),
+        ('=PRODUCT(FALSE,4)', 0),
+        ('=SUMSQ(TRUE,4)', 17),
         ('=NPV(0.1,FALSE,5)', 5 / 1.1 ** 2),
         # IFERROR() and IFNA() give back a value, not the reference (checked
         # in Excel), so the FALSE in A1 is counted
@@ -1366,6 +1368,12 @@ def test_aggregates_count_logical_arguments(formula, expected):
         ('=SUM(A1:A3)', 5),
         ('=MAX(A1,-5)', -5),
         ('=MEDIAN(A1:A3)', 5),
+        ('=PRODUCT(A1:A3,2)', 10),
+        ('=PRODUCT(A1,4)', 4),
+        ('=SUMSQ(A2,4)', 16),
+        ('=COUNTA(A1:A5,B9)', 4),
+        ('=SUBTOTAL(103,A1:A3)', 3),
+        ('=SUBTOTAL(6,A1:A3)', 5),
         ('=MEDIAN(A1,-5)', -5),
         ('=VAR(A1:A3,1)', 8),
         ('=STDEVP(A1,A2,1,3)', 1),

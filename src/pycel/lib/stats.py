@@ -193,14 +193,18 @@ def count(*args):
                if isinstance(x, (int, float)) and not isinstance(x, bool))
 
 
-# def counta(value):
+def counta(*args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   counta-function-7dc98875-d5c1-46f1-9a82-53f3219e2509
+    # anything but an empty cell counts, also an error or an empty text
+    return sum(1 for x in flatten(args) if x is not None)
 
 
-# def countblank(value):
+def countblank(rng):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   countblank-function-6a92d772-675c-4bee-b346-24af6bd3ac22
+    # an empty text, such as the result of =IF(A1>0,A1,""), counts as blank
+    return sum(1 for x in flatten(rng) if x is None or x == '')
 
 
 def countif(rng, criteria):
