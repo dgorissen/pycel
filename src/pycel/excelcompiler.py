@@ -7,6 +7,7 @@
 # You may obtain a copy of the Licence at:
 #   https://www.gnu.org/licenses/gpl-3.0.en.html
 
+import ast
 import collections
 import hashlib
 import itertools as it
@@ -160,7 +161,8 @@ class ExcelCompiler:
         if self._eval is None:
             eval_ctx = ExcelFormula.build_eval_context(
                 self._evaluate, self._evaluate_range,
-                self.log, plugins=self._plugin_modules)
+                self.log, plugins=self._plugin_modules,
+                evaluate_subtotal=self._evaluate_subtotal)
 
             if self.cycles:
                 def _eval(cell, cse_array_address=None):
@@ -564,6 +566,10 @@ class ExcelCompiler:
                     child_cell = self.cell_map[child_address]
                     if child_address in needed_cells or ':' in child_address:
                         walk_precedents(child_cell)
+                    elif child_cell.is_subtotal:
+                        # keep the formula, an outer subtotal needs to skip this cell
+                        needed_cells.add(child_address)
+                        walk_precedents(child_cell)
                     else:
                         # trim this cell, now we will need only its value
                         needed_cells.add(child_address)
@@ -807,6 +813,22 @@ class ExcelCompiler:
 
         return cell_range.value
 
+    def _evaluate_subtotal(self, address):
+        """Evaluate a cell or range for SUBTOTAL(), which ignores nested subtotals"""
+        value = self._evaluate(address.address)
+        cell = self.cell_map[address.address]
+        if address.is_unbounded_range and not isinstance(cell, _CellRange):
+            # the cell is a reference to the part of the range which has data
+            cell = self.cell_map[cell.needed_addresses[0].address]
+
+        if isinstance(cell, _CellRange) and list_like(value):
+            return tuple(
+                tuple(None if self.cell_map[addr.address].is_subtotal else v
+                      for addr, v in zip(addr_row, row))
+                for addr_row, row in zip(cell.addresses, value)
+            )
+        return None if cell.is_subtotal else value
+
     def _evaluate(self, address):
         """Evaluate a single cell"""
         if address not in self.cell_map:
@@ -1049,6 +1071,18 @@ class _CellBase:
     @property
     def python_code(self):
         return self.formula and self.formula.python_code
+
+    @property
+    def is_subtotal(self):
+        code = self.python_code
+        if not code or '_SUBTOTAL_(' not in code:
+            return False
+        return any(
+            isinstance(node, ast.Call) and
+            isinstance(node.func, ast.Name) and
+            node.func.id == '_SUBTOTAL_'
+            for node in ast.walk(ast.parse(code, mode='eval'))
+        )
 
     @property
     def needs_calc(self):

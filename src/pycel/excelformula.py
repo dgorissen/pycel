@@ -28,6 +28,7 @@ from pycel.excelutil import (
     EMPTY,
     ERROR_CODES,
     in_array_formula_context,
+    is_address,
     NAME_ERROR,
     PyCelException,
     uniqueify,
@@ -81,7 +82,7 @@ LOGICAL_ARG_FUNCS = frozenset((
 
 # functions which return a reference, not a value
 REFERENCE_FUNCS = frozenset(ADDR_FUNCS_NAMES + (
-    'choose', 'index', 'indirect', 'offset',
+    '_SUBTOTAL_', 'choose', 'index', 'indirect', 'offset',
 ))
 
 # functions which pass on one of their arguments, so can return a reference
@@ -604,6 +605,9 @@ class FunctionNode(ASTNode):
 
         # Note: This does not implement skipping hidden rows.
 
+        # The references are passed to _SUBTOTAL_(), which gets their values
+        # without the cells that hold a SUBTOTAL() themselves
+
         func_num = coerce_to_number(self.children[0].emit)
         if func_num not in self.SUBTOTAL_FUNCS:
             if func_num - 100 in self.SUBTOTAL_FUNCS:
@@ -613,8 +617,26 @@ class FunctionNode(ASTNode):
 
         func = self.SUBTOTAL_FUNCS[func_num]
 
-        to_emit = self.comma_join_emit(fmt_str="{}", to_emit=self.children[1:])
-        return f'{func}({to_emit})'
+        to_emit = ', '.join(self._subtotal_arg(c) for c in self.children[1:])
+        return f'{func}(_SUBTOTAL_({to_emit}))'
+
+    @classmethod
+    def _subtotal_arg(cls, node):
+        if isinstance(node, RangeNode):
+            return node.emit.replace('_R_("', '_REF_("').replace('_C_("', '_REF_("')
+        if isinstance(node, OperatorNode):
+            if node.value == ',':
+                inner = ', '.join(cls._subtotal_arg(c) for c in node.children)
+                return f'({inner})'
+            if node.value in (' ', ':'):
+                code = node.emit
+                wrapped = code.startswith('(') and code.endswith(')')
+                if wrapped:
+                    code = code[1:-1]
+                if code.startswith('_R_(str(') and code.endswith('))'):
+                    code = code[8:-2]
+                return f'({code})' if wrapped else code
+        return node.emit
 
 
 class ExcelFormula:
@@ -921,7 +943,7 @@ class ExcelFormula:
 
     @classmethod
     def build_eval_context(cls, evaluate, evaluate_range,
-                           logger=None, plugins=None):
+                           logger=None, plugins=None, evaluate_subtotal=None):
         """eval with namespace management.  Will auto import needed functions
 
         Used like:
@@ -932,6 +954,8 @@ class ExcelFormula:
         :param evaluate_range: a function to evaluate a range address
         :param logger: a logger to use (defaults to pycel)
         :param plugins: module paths for plugin lib functions
+        :param evaluate_subtotal: a function to evaluate a cell or range address
+            for SUBTOTAL()
         :return: a function to evaluate a compiled expression from build_ast
         """
 
@@ -985,6 +1009,14 @@ class ExcelFormula:
                 raise exc(error_msg)
             return error_msg
 
+        def subtotal_values(*args):
+            """ Get the values for the arguments of a SUBTOTAL() """
+            return tuple(
+                evaluate_subtotal(arg) if is_address(arg) else
+                # a union, such as (A1,B2:B3), is a tuple of references
+                subtotal_values(*arg) if isinstance(arg, tuple) else arg
+                for arg in args)
+
         def load_function(excel_formula, name_space):
             """exec the code into our address space"""
 
@@ -993,6 +1025,7 @@ class ExcelFormula:
             name_space['_C_'] = evaluate
             name_space['_R_'] = evaluate_range
             name_space['_REF_'] = AddressRange.create
+            name_space['_SUBTOTAL_'] = subtotal_values
             name_space['pi'] = math.pi
             name_space['excel_counted_logical'] = counted_logical
 

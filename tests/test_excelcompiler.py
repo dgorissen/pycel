@@ -1515,3 +1515,109 @@ def test_aggregates_logical_arguments_serialization(tmp_path, extension):
     compiler.to_file(path)
     from_file = ExcelCompiler.from_file(path)
     assert [from_file.evaluate(f'Sheet!B{row}') for row in (1, 2, 3)] == expected
+
+
+@pytest.fixture
+def subtotal_workbook():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'S'
+    for row, value in enumerate((
+            10, 20, '=SUBTOTAL(9,B1:B2)', 5, 7, '=SUBTOTAL(9,B4:B5)+0'), start=1):
+        ws.cell(row, 2, value)
+    return wb
+
+
+@pytest.mark.parametrize(
+    'formula, expected', (
+        ('=SUBTOTAL(9,B1:B6)', 42),
+        ('=SUBTOTAL(109,B1:B6)', 42),
+        ('=SUBTOTAL(1,B1:B6)', 10.5),
+        ('=SUBTOTAL(2,B1:B6)', 4),
+        ('=SUBTOTAL(4,B1:B6)', 20),
+        ('=SUBTOTAL(9,B1:B3,B4:B6)', 42),
+        ('=SUBTOTAL(9,B1,B3)', 10),
+        ('=SUBTOTAL(9,(B1,B3,B4))', 15),
+        ('=SUBTOTAL(9,B3)', 0),
+        ('=SUBTOTAL(9,B:B)', 42),
+        ('=SUBTOTAL(9,3:3)', 0),
+        ('=SUBTOTAL(9,B1:B4 B2:C6)', 25),
+        ('=SUBTOTAL(9,B1:B1 B3:B3)', '#NULL!'),
+        ('=SUBTOTAL(9,B2:OFFSET(B1,3,0))', 25),
+        ('=SUBTOTAL(9,OFFSET(B1,1,0,5,1))', 32),
+        ('=SUBTOTAL(9,INDIRECT("B1:B3"))', 30),
+        ('=SUM(B1:B6)', 84),
+    )
+)
+@pytest.mark.parametrize('serialize', (False, True))
+def test_subtotal_ignores_nested(subtotal_workbook, tmpdir, serialize, formula, expected):
+    subtotal_workbook['S']['D8'] = formula
+    excel_compiler = ExcelCompiler(excel=subtotal_workbook)
+    assert excel_compiler.evaluate('S!D8') == expected
+
+    if serialize:
+        filename = str(tmpdir.join('subtotal.yml'))
+        excel_compiler.to_file(filename)
+        excel_compiler = ExcelCompiler.from_file(filename)
+        assert excel_compiler.evaluate('S!D8') == expected
+
+
+def test_subtotal_ignores_nested_after_trim(subtotal_workbook):
+    subtotal_workbook['S']['B8'] = '=SUBTOTAL(9,B1:B6)'
+    excel_compiler = ExcelCompiler(excel=subtotal_workbook)
+    excel_compiler.trim_graph(['S!B1'], ['S!B8'])
+    assert excel_compiler.evaluate('S!B8') == 42
+
+    excel_compiler.set_value('S!B1', 11)
+    assert excel_compiler.evaluate('S!B8') == 43
+
+
+def test_subtotal_non_reference_operators_and_literal_marker():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'S'
+    ws['B1'] = 10
+    ws['C1'] = 3
+    ws['B2'] = '=SUBTOTAL(9,B1+C1)'
+    ws['B3'] = '=SUBTOTAL(9,-B1)'
+    ws['B4'] = '=SUBTOTAL(9,B1*2)'
+    ws['B5'] = '=SUBTOTAL(9,B1&C1)'
+    ws['B6'] = '=SUBTOTAL(9,(B1:B1,C1))'
+    ws['B7'] = '=SUBTOTAL(9,(B1:C1 B1:B1,C1))'
+    ws['D1'] = '=IF(TRUE,5,"_SUBTOTAL_(")'
+    ws['D2'] = '=SUBTOTAL(9,D1)'
+    ws['D3'] = '=SUBTOTAL(9,B1,D1)'
+    ws['D4'] = '=SUBTOTAL(9,D1:D1)'
+    ws['E1'] = '=SUBTOTAL(9,B1:B1,D1)'
+    excel_compiler = ExcelCompiler(excel=wb)
+    assert excel_compiler.evaluate('S!B2') == 13
+    assert excel_compiler.evaluate('S!B3') == -10
+    assert excel_compiler.evaluate('S!B4') == 20
+    assert excel_compiler.evaluate('S!B5') == 0
+    assert excel_compiler.evaluate('S!B6') == 13
+    assert excel_compiler.evaluate('S!B7') == 13
+    assert excel_compiler.evaluate('S!D2') == 5
+    assert excel_compiler.evaluate('S!D3') == 15
+    assert excel_compiler.evaluate('S!D4') == 5
+    assert excel_compiler.evaluate('S!E1') == 15
+    assert not excel_compiler.cell_map['S!D1'].is_subtotal
+    excel_compiler.trim_graph(['S!B1'], ['S!D3'])
+    assert excel_compiler.cell_map['S!D1'].formula is None
+    assert excel_compiler.evaluate('S!D3') == 15
+
+
+@pytest.mark.parametrize('sheet_name', ('Q_R_1', 'A_C_B', '_R_x'))
+def test_subtotal_sheet_name_with_marker_substring(sheet_name):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = sheet_name
+    for row, value in enumerate((
+            10, 20, '=SUBTOTAL(9,B1:B2)', 5, 7, '=SUBTOTAL(9,B4:B5)'), start=1):
+        ws.cell(row, 2, value)
+    ws['D1'] = '=SUBTOTAL(9,B1:B6)'
+    ws['D2'] = '=SUBTOTAL(9,B1)'
+    ws['D3'] = '=SUBTOTAL(9,(B1,B4))'
+    excel_compiler = ExcelCompiler(excel=wb)
+    assert excel_compiler.evaluate(f'{sheet_name}!D1') == 42
+    assert excel_compiler.evaluate(f'{sheet_name}!D2') == 10
+    assert excel_compiler.evaluate(f'{sheet_name}!D3') == 15
