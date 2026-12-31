@@ -141,6 +141,9 @@ Fixed
 * Fixed YEARFRAC() basis 1 for a span of exactly one year that includes
   29 Feb, which returned 1.00137 instead of 1 (#224)
 * Fixed NOT() to work element-wise on ranges and arrays
+* Fixed YEAR(), MONTH(), DAY(), WEEKDAY(), ISOWEEKNUM(), HOUR(), MINUTE() and SECOND()
+  to work element-wise on ranges and arrays, instead of using only the first cell or
+  raising TypeError (=SUMPRODUCT((MONTH(A1:A9)=3)*B1:B9))
 * Fixed IF() to return FALSE instead of 0 when the condition is false and there is
   no third argument (=IF(1>5,"big")&"" is "FALSE")
 * Fixed SUM(), MAX(), MIN(), AVERAGE(), COUNT(), NPV(), LARGE() and SMALL() to count a
