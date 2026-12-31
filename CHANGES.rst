@@ -36,6 +36,7 @@ Added
 * Added defined names as addresses for ExcelCompiler.evaluate() and
   ExcelCompiler.set_value() (#153)
 * Added ERF() with the optional upper_limit argument
+* Added PROPER(), REPT(), TEXTJOIN() and CLEAN()
 * Added RAND() and RANDBETWEEN() (thanks @jiboncom).  As with TODAY() and NOW(), a
   value is kept until the cell is reset or ExcelCompiler.recalculate() is called
 
