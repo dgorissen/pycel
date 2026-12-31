@@ -413,6 +413,11 @@ class TextFormat:
         if self.TokenType.DATETIME in format_types:
             if convertor is None:
                 convertor = DateTimeFormatter(data)
+            fractions = [len(token.token) - 1 for token in format_tokens
+                         if token.type == self.TokenType.DATETIME and
+                         token.token in ('.0', '.00', '.000')]
+            if fractions:
+                convertor = convertor.round_seconds(max(fractions))
             tokens = tuple(token.token if token.type == self.TokenType.STRING
                            else convertor.format(token.token)
                            for token in format_tokens)
