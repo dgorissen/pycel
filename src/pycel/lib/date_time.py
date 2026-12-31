@@ -855,6 +855,7 @@ def yearfrac(start_date, end_date, basis=0):
     except TypeError:
         return VALUE_ERROR
 
+    start_date, end_date = math.floor(start_date), math.floor(end_date)
     if start_date > end_date:  # switch dates if start_date > end_date
         start_date, end_date = end_date, start_date
 
