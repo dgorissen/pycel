@@ -505,8 +505,7 @@ class TextFormat:
         """Format a number in scientific notation, like 0.00E+00 or ##0.0E+0"""
         e_char, sign, exponent_digits = tokenized.exponent
         tokens = tokenized.tokens
-        split = next(  # pragma: no branch (the caller checked there is an exponent)
-            i for i, t in enumerate(tokens) if t.type == self.TokenType.EXPONENT)
+        split = next(i for i, t in enumerate(tokens) if t.type == self.TokenType.EXPONENT)
         mantissa_tokens, tail_tokens = tokens[:split], tokens[split + 1:]
 
         integer_tokens = tuple(it.takewhile(lambda t: t.token != '.', mantissa_tokens))

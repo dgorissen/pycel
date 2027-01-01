@@ -237,8 +237,7 @@ class ExcelCompiler:
 
         del extra_data['cell_map']
 
-        # hash the newfile, return True if it changed, this is only reliable
-        # on pythons which have ordered dict (CPython 3.6 & python 3.7+)
+        # hash the newfile, return True if it changed
         return (existing_hash is None or
                 existing_hash != self._compute_file_md5_digest(filename))
 
@@ -411,11 +410,6 @@ class ExcelCompiler:
         write_dot(self.dep_graph, filename)
 
     def export_to_gexf(self, filename=None):
-        # networkx<2.7 still references np.float_, removed in numpy 2.x
-        import numpy as np
-        if not hasattr(np, 'float_'):  # pragma: no cover
-            np.float_ = np.float64
-
         from networkx.readwrite.gexf import write_gexf
         filename = filename or (self.filename + '.gexf')
         write_gexf(self.dep_graph, filename)

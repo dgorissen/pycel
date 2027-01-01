@@ -49,6 +49,12 @@ Changed
 -------
 
 * Allow continued calculations after UnknownFunction exception (thanks @igheorghita)
+* Require networkx 3.4 or later, and remove the upper limit of networkx<2.7
+
+Removed
+-------
+
+* Drop support for Python 3.6 to 3.10.  Python 3.11 or later is now required
 
 Fixed
 -----
