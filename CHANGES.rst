@@ -148,6 +148,8 @@ Fixed
   like a number, as Excel does (#225)
 * Fixed YEARFRAC() basis 1 for a span of exactly one year that includes
   29 Feb, which returned 1.00137 instead of 1 (#224)
+* Fixed YEARFRAC() to ignore the time of day of its dates, as Excel does
+  (=YEARFRAC(1.75,361.25,2) is 1, not 0.99861)
 * Fixed NOT() to work element-wise on ranges and arrays
 * Fixed IF() to return FALSE instead of 0 when the condition is false and there is
   no third argument (=IF(1>5,"big")&"" is "FALSE")

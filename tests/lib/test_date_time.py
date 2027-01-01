@@ -470,6 +470,22 @@ class TestYearfrac:
     def test_yearfrac_basis_0_feb_eom(self, start, end, expected):
         assert expected == pytest.approx(yearfrac(start, end, 0))
 
+    @pytest.mark.parametrize('basis', range(5))
+    @pytest.mark.parametrize(
+        'start, end', (
+            (1.75, 361.25),
+            (361.25, 1.75),
+            (45292.75, 45323.25),
+            (45292.25, 45323.75),
+            (45292.75, 45292.25),
+            # serial numbers 0 and 60 are dates that only exist in Excel
+            (0.5, 31.5),
+            (60.5, 91.5),
+        )
+    )
+    def test_yearfrac_ignores_time_of_day(self, start, end, basis):
+        assert yearfrac(int(start), int(end), basis) == yearfrac(start, end, basis)
+
 
 def test_yearfrac_ws(fixture_xls_copy):
     excel_compiler = ExcelCompiler(fixture_xls_copy('yearfrac.xlsx'))
