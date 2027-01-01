@@ -30,6 +30,8 @@ and this project adheres to `Semantic Versioning <https://semver.org/spec/v2.0.0
 Added
 -----
 
+* Added COUNTA(), COUNTBLANK(), PRODUCT() and SUMSQ().  SUBTOTAL() needs COUNTA() for the
+  function numbers 3 and 103 and PRODUCT() for 6 and 106
 * Added MEDIAN(), STDEV(), STDEV.S(), STDEV.P(), STDEVP(), VAR(), VAR.S(), VAR.P() and
   VARP() functions
 * Added SWITCH() function

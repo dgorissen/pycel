@@ -414,6 +414,22 @@ def pv(rate, nper, pmt, fv=0, type_=0):
         return -fv - pmt * nper
 
 
+def _finite(value):
+    """A result that is too large for Excel is an error"""
+    return value if abs(value) <= sys.float_info.max else NUM_ERROR
+
+
+def product(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   product-function-8e6b5b24-90ee-4650-aeec-80982a0512ce
+    data = _numerics(*args)
+    if isinstance(data, str):
+        return data
+
+    # if there are no numbers, return zero (is what excel does)
+    return _finite(prod(data)) if data else 0
+
+
 @excel_helper(cse_params=-1)
 def quotient(numerator, denominator):
     # Excel reference: https://support.microsoft.com/en-us/office/
@@ -583,6 +599,15 @@ def sumproduct(*args):
     # ranges, np.prod() can wrap around before we add the products.
     ranges = (flatten(arg, number_or_zero) for arg in args)
     return sum(prod(cells) for cells in zip(*ranges))
+
+
+def sumsq(*args):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   sumsq-function-e3313c02-51cc-4963-aae6-31442d9ec307
+    data = _numerics(*args)
+    if isinstance(data, str):
+        return data
+    return _finite(sum(x * x for x in data))
 
 
 @excel_math_func

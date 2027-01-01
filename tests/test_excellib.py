@@ -40,6 +40,7 @@ from pycel.excellib import (
     npv,
     odd,
     power,
+    product,
     pv,
     quotient,
     rand,
@@ -52,6 +53,7 @@ from pycel.excellib import (
     sumif,
     sumifs,
     sumproduct,
+    sumsq,
     trunc,
 )
 from pycel.excelutil import (
@@ -588,6 +590,25 @@ def test_power(data, expected):
 )
 def test_pv(data, result):
     assert math.isclose(pv(*data), result)
+
+
+@pytest.mark.parametrize(
+    'args, expected_product, expected_sumsq', (
+        ((2, 3, 4), 24, 29),
+        ((-1.5, 4), -6, 18.25),
+        ((((2, None), ('x', 5), (True, '7')), ), 10, 29),
+        ((0, 5), 0, 25),
+        ((), 0, 0),
+        ((None, 'x'), 0, 0),
+        ((1E+200, 1E+200), NUM_ERROR, NUM_ERROR),
+        ((10 ** 200, 10 ** 200), NUM_ERROR, NUM_ERROR),
+        ((2, DIV0), DIV0, DIV0),
+        ((((NA_ERROR, 1), ), 2), NA_ERROR, NA_ERROR),
+    )
+)
+def test_product_sumsq(args, expected_product, expected_sumsq):
+    assert product(*args) == expected_product
+    assert sumsq(*args) == expected_sumsq
 
 
 def test_pv_ws(fixture_xls_copy):

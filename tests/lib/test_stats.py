@@ -34,6 +34,8 @@ from pycel.lib.stats import (
     averageif,
     averageifs,
     count,
+    counta,
+    countblank,
     countif,
     countifs,
     forecast,
@@ -144,6 +146,23 @@ def test_count():
         'FALSE',
     )
     assert count(data, data[3], data[5], data[7])
+
+
+@pytest.mark.parametrize(
+    'value, is_counted, is_blank', (
+        (0, 1, 0),
+        ('x', 1, 0),
+        (False, 1, 0),
+        (DIV0, 1, 0),
+        ('', 1, 1),
+        (None, 0, 1),
+    )
+)
+def test_counta_countblank(value, is_counted, is_blank):
+    assert counta(value) == counta(((value, ), )) == is_counted
+    assert counta(((value, 1), (value, None)), value, 2) == 3 * is_counted + 2
+    assert countblank(value) == countblank(((value, ), )) == is_blank
+    assert countblank(((value, 1), (value, None))) == 2 * is_blank + 1
 
 
 @pytest.mark.parametrize(
