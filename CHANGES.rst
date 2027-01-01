@@ -47,6 +47,8 @@ Changed
 Fixed
 -----
 
+* Fixed a quoted string that spells an error code being treated as that error, also for
+  a text cell or a saved text result (=ISERROR("#N/A") is FALSE) (#198, thanks @hunkyukang)
 * Fixed LARGE() and SMALL() to ignore a cell with a number stored as text
 * Fixed TEXT() returning #VALUE! for a format with a currency or locale tag, such as
   "[$€-407]#,##0" or "[$-409]d-mmm-yy"

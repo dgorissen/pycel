@@ -24,7 +24,19 @@ from openpyxl.utils import (
 )
 
 
-ERROR_CODES = frozenset(Tokenizer.ERROR_CODES)
+class QuotedErrorText(str):
+    """A formula string literal that happens to spell an Excel error."""
+
+
+class _ErrorCodes(frozenset):
+    # Check errors with `value in ERROR_CODES`, not only
+    # `value == NA_ERROR`: equality cannot tell quoted error text
+    # (QuotedErrorText) from a real error operand.
+    def __contains__(self, value):
+        return not isinstance(value, QuotedErrorText) and super().__contains__(value)
+
+
+ERROR_CODES = _ErrorCodes(Tokenizer.ERROR_CODES)
 DIV0 = '#DIV/0!'
 EMPTY = '#EMPTY!'
 VALUE_ERROR = '#VALUE!'
