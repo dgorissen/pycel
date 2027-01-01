@@ -10,6 +10,7 @@
 import datetime as dt
 
 import pytest
+from openpyxl import Workbook
 
 import pycel.lib.date_time
 from pycel.excelcompiler import ExcelCompiler
@@ -897,6 +898,64 @@ def test_dates_end_with_9999(function):
     assert function(DATE_MAX_INT - 1) not in ERROR_CODES
     assert function(DATE_MAX_INT) == NUM_ERROR
     assert function(1E+20) == NUM_ERROR
+
+
+@pytest.mark.parametrize(
+    'function, expected', (
+        (month, ((2, 12), (3, 1))),
+        (year, ((2024, 2024), (2025, 1900))),
+        (hour, ((6, 12), (18, 0))),
+        (minute, ((0, 0), (45, 0))),
+        (second, ((0, 0), (36, 0))),
+        (weekday, ((5, 3), (7, 7))),
+        (lambda serials: weekday(serials, 2), ((4, 2), (6, 6))),
+        (isoweeknum, ((9, 1), (9, 52))),
+    )
+)
+def test_date_parts_of_array(function, expected):
+    # 2024-02-29 6:00, 2024-12-31 12:00, 2025-03-01 18:45:36 and an empty cell
+    assert function(((45351.25, 45657.5), (45717.7816666667, None))) == expected
+
+
+@pytest.mark.parametrize(
+    'function', (
+        hour, isoweeknum, minute, month, second, weekday, year,
+    )
+)
+def test_date_parts_of_array_errors(function):
+    assert function(((DIV0, 'x', -1), )) == ((DIV0, VALUE_ERROR, NUM_ERROR), )
+
+
+def test_time_parts_of_text_array():
+    assert hour((('8:15', '2:30:05 PM'), )) == ((8, 14), )
+    assert minute((('8:15', '2:30:05 PM'), )) == ((15, 30), )
+    assert second((('8:15', '2:30:05 PM'), )) == ((0, 5), )
+
+
+def test_date_parts_of_range():
+    wb = Workbook()
+    ws = wb.active
+    # 2023-03-04 6:00, 2024-03-05 18:00, 2024-07-06 12:00
+    for row in ((44989.25, 10), (45356.75, 20), (45479.5, 40)):
+        ws.append(row)
+    formulas = {
+        '=SUMPRODUCT((YEAR(A1:A3)=2024)*B1:B3)': 60,
+        '=SUMPRODUCT((MONTH(A1:A3)=3)*B1:B3)': 30,
+        '=SUMPRODUCT((YEAR(A1:A3)=2024)*(MONTH(A1:A3)=3)*B1:B3)': 20,
+        '=SUMPRODUCT((DAY(A1:A3)>4)*B1:B3)': 60,
+        '=SUMPRODUCT(DAY(A1:A3))': 15,
+        '=SUMPRODUCT(--(WEEKDAY(A1:A3,2)>5))': 2,
+        '=SUMPRODUCT((HOUR(A1:A3)>=12)*B1:B3)': 60,
+        '=SUMPRODUCT(HOUR(OFFSET(A1,0,0,3,1)))': 36,
+        '=YEAR(A2)': 2024,
+        '=HOUR(A2)': 18,
+    }
+    for row, formula in enumerate(formulas, start=1):
+        ws.cell(row, 4, formula)
+
+    excel_compiler = ExcelCompiler(excel=wb)
+    for row, (formula, expected) in enumerate(formulas.items(), start=1):
+        assert excel_compiler.evaluate(f'Sheet!D{row}') == expected, formula
 
 
 def test_with_spreadsheet(fixture_xls_copy):

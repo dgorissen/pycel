@@ -51,7 +51,7 @@ def _is_serial_number(value):
 def serial_number_wrapper(f):
     """Validations and conversions for date-time serial numbers"""
     @functools.wraps(f)
-    @excel_helper(number_params=0)
+    @excel_helper(cse_params=0, number_params=0)
     def wrapped(date_serial_number):
         if not _is_serial_number(date_serial_number):
             return NUM_ERROR
@@ -62,6 +62,7 @@ def serial_number_wrapper(f):
 def time_value_wrapper(f):
     """Validations and conversions for date values"""
     @functools.wraps(f)
+    @excel_helper(cse_params=0, err_str_params=None)
     def wrapped(a_timevalue):
         if isinstance(a_timevalue, str):
             try:
@@ -784,7 +785,7 @@ WEEKDAY_RETURN_TYPES = {
 }
 
 
-@excel_helper(number_params=-1)
+@excel_helper(cse_params=0, number_params=-1)
 def weekday(serial_number, return_type=1):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   weekday-function-60e44483-2ed1-439f-8bd0-e404c190949a

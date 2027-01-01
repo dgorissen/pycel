@@ -151,6 +151,9 @@ Fixed
 * Fixed YEARFRAC() to ignore the time of day of its dates, as Excel does
   (=YEARFRAC(1.75,361.25,2) is 1, not 0.99861)
 * Fixed NOT() to work element-wise on ranges and arrays
+* Fixed YEAR(), MONTH(), DAY(), WEEKDAY(), ISOWEEKNUM(), HOUR(), MINUTE() and SECOND()
+  to work element-wise on ranges and arrays, instead of using only the first cell or
+  raising TypeError (=SUMPRODUCT((MONTH(A1:A9)=3)*B1:B9))
 * Fixed IF() to return FALSE instead of 0 when the condition is false and there is
   no third argument (=IF(1>5,"big")&"" is "FALSE")
 * Fixed SUM(), MAX(), MIN(), AVERAGE(), COUNT(), NPV(), LARGE() and SMALL() to count a
