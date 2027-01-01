@@ -1129,6 +1129,24 @@ def test_unknown_function(msg, formula, empty_eval_context):
         empty_eval_context(compiled)
 
 
+@pytest.mark.parametrize('formula, expected', (
+    ('=ISERROR("#DIV/0!")', False),
+    ('=ISTEXT("#DIV/0!")', True),
+    ('=LEN("#VALUE!")', 7),
+    ('=IFERROR("#N/A","text")', '#N/A'),
+    ('=ISNA("#N/A")', False),
+    ('=IFNA("#N/A","text")', '#N/A'),
+    ('=ISERROR(#DIV/0!)', True),
+    ('=ISTEXT(#DIV/0!)', False),
+    ('=LEN(#VALUE!)', '#VALUE!'),
+    ('=IFERROR(#N/A,"text")', 'text'),
+    ('=ISNA(#N/A)', True),
+    ('=IFNA(#N/A,"text")', 'text'),
+))
+def test_quoted_error_text(formula, expected, empty_eval_context):
+    assert empty_eval_context(ExcelFormula(formula)) == expected
+
+
 def test_text_operand_backslash_is_literal(empty_eval_context):
     # issue #201: an Excel string has no escape sequences, so a trailing
     # backslash must not escape the emitted Python literal

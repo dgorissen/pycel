@@ -1083,10 +1083,39 @@ def test_list_like(value, expected):
         ('(a+)+xQ', '(a+)+*Q', True),
         ('aXb', 'a.*b', False),
         ('a.*b', 'a.*b', True),
-        ('*', '~*', False),
-        ('~*', '~*', True),
-        ('?', '~?', False),
-        ('~?', '~?', True),
+        ('*', '~*', True),
+        ('~*', '~*', False),
+        ('?', '~?', True),
+        ('~?', '~?', False),
+
+        # a ~ makes the next character a literal
+        ('a*c', 'a~*c', True),
+        ('abc', 'a~*c', False),
+        ('a~*c', 'a~*c', False),
+        ('a?c', 'A~?C', True),
+        ('a*c', '=a~*c', True),
+        ('a*c', '<>a~*c', False),
+        ('a~*c', '<>a~*c', True),
+        ('~ab', '~~*', True),
+        ('ab', '~~*', False),
+        ('~*', '~~~*', True),
+        ('ab', '~a?', True),
+        ('ab', '*~', True),
+        # but is itself without a wildcard in the criteria
+        ('a~c', 'a~c', True),
+        ('ac', 'a~c', False),
+        ('a~~c', 'a~~c', True),
+        ('a~c', 'a~~c', False),
+
+        # wildcards match line breaks too
+        ('a\nb', 'a*', True),
+        ('a\nb', 'a?b', True),
+        ('a\nb', '<>a*b', False),
+        ('ab\n', '*b', False),
+        ('ab\n', 'ab?', True),
+        ('a\nb', 'a\nb', True),
+        ('a\nb', 'a\n*', True),
+        ('a', '<>a\nb', True),
 
         # <> with a wildcard is the opposite of the wildcard
         ('apple', '<>a*', False),

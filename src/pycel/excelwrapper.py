@@ -22,7 +22,14 @@ from openpyxl import load_workbook, Workbook
 from openpyxl.cell.cell import Cell, MergedCell
 from openpyxl.formula.translate import Translator
 
-from pycel.excelutil import AddressCell, AddressRange, flatten, is_address
+from pycel.excelutil import (
+    AddressCell,
+    AddressRange,
+    ERROR_CODES,
+    flatten,
+    is_address,
+    QuotedErrorText,
+)
 
 ARRAY_FORMULA_NAME = '=CSE_INDEX'
 ARRAY_FORMULA_FORMAT = '{}(%s,%s,%s,%s,%s)'.format(ARRAY_FORMULA_NAME)
@@ -89,9 +96,21 @@ class _OpxRange(ExcelWrapper.RangeData):
             formula = tuple(tuple(cls.cell_to_formula(cell) for cell in row)
                             for row in cells)
 
-        values = tuple(tuple(cell.value for cell in row)
+        values = tuple(tuple(cls.cell_value(cell) for cell in row)
                        for row in cells_dataonly)
         return ExcelWrapper.RangeData.__new__(cls, address, formula, values)
+
+    @staticmethod
+    def cell_value(cell):
+        # A saved string value that spells an error code is text, not an
+        # error: openpyxl marks string cells 's' and real errors 'e'.
+        # This covers cached formula results (e.g. ="#N/A") and literal
+        # text cells containing an error code.
+        value = cell.value
+        is_string = getattr(cell, 'data_type', None) == 's'
+        if is_string and isinstance(value, str) and value in ERROR_CODES:
+            return QuotedErrorText(value)
+        return value
 
     @classmethod
     def cell_to_formula(cls, cell):
@@ -138,7 +157,8 @@ class _OpxCell(_OpxRange):
     def __new__(cls, cell, cell_dataonly, address):
         assert isinstance(address, AddressCell)
         return ExcelWrapper.RangeData.__new__(
-            cls, address, cls.cell_to_formula(cell), cell_dataonly.value)
+            cls, address, cls.cell_to_formula(cell),
+            cls.cell_value(cell_dataonly))
 
 
 class ExcelOpxWrapper(ExcelWrapper):

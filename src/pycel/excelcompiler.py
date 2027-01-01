@@ -31,6 +31,7 @@ from pycel.excelutil import (
     is_address,
     iterative_eval_tracker,
     list_like,
+    QuotedErrorText,
 )
 from pycel.excelwrapper import ExcelOpxWrapper, ExcelOpxWrapperNoData
 
@@ -205,6 +206,14 @@ class ExcelCompiler:
             # serialize the workbook filename (not the serialization path)
             filename=self.filename,
         ))
+        # the text formats save quoted error text as a plain string, so list
+        # where it is, to not reload it as an error
+        quoted = [addr for addr, value in extra_data['cell_map'].items()
+                  if isinstance(value, QuotedErrorText)]
+        extra_data.pop('quoted_error_text', None)
+        if quoted:
+            extra_data['quoted_error_text'] = quoted
+
         if not filename:
             filename = self.filename + ('.json' if is_json else '.yml')
 
@@ -216,6 +225,11 @@ class ExcelCompiler:
             with open(filename, 'w') as f:
                 ymlo = YAML()
                 ymlo.width = 120
+                # Quoted error text serializes as a plain string
+                ymlo.representer.add_representer(
+                    QuotedErrorText,
+                    lambda representer, data: representer.represent_str(
+                        str(data)))
                 ymlo.dump(extra_data, f)
         else:
             with open(filename, 'w') as f:
@@ -267,6 +281,10 @@ class ExcelCompiler:
         for address, lineno in range_todos:
             excel_compiler._make_cells(address)
             add_line_numbers(address.address, lineno)
+
+        for address in data.pop('quoted_error_text', ()):
+            cell = excel_compiler.cell_map[address]
+            cell.value = QuotedErrorText(cell.value)
 
         excel_compiler._process_gen_graph()
         del data['cell_map']

@@ -34,8 +34,9 @@ from pycel.excelutil import (
     list_like,
     NA_ERROR,
     NULL_ERROR,
+    QuotedErrorText,
 )
-from pycel.excelwrapper import ExcelWrapper
+from pycel.excelwrapper import _OpxRange, ExcelWrapper
 
 
 # ::TODO:: need some rectangular ranges for testing
@@ -1323,6 +1324,8 @@ def _logical_args_compiler(formula, array=False):
         ('=VARP(FALSE,4)', 4),
         ('=_xlfn.VAR.S(FALSE,4)', 8),
         ('=_xlfn.VAR.P(FALSE,4)', 4),
+        ('=PRODUCT(FALSE,4)', 0),
+        ('=SUMSQ(TRUE,4)', 17),
         ('=NPV(0.1,FALSE,5)', 5 / 1.1 ** 2),
         # IFERROR() and IFNA() give back a value, not the reference (checked
         # in Excel), so the FALSE in A1 is counted
@@ -1366,6 +1369,12 @@ def test_aggregates_count_logical_arguments(formula, expected):
         ('=SUM(A1:A3)', 5),
         ('=MAX(A1,-5)', -5),
         ('=MEDIAN(A1:A3)', 5),
+        ('=PRODUCT(A1:A3,2)', 10),
+        ('=PRODUCT(A1,4)', 4),
+        ('=SUMSQ(A2,4)', 16),
+        ('=COUNTA(A1:A5,B9)', 4),
+        ('=SUBTOTAL(103,A1:A3)', 3),
+        ('=SUBTOTAL(6,A1:A3)', 5),
         ('=MEDIAN(A1,-5)', -5),
         ('=VAR(A1:A3,1)', 8),
         ('=STDEVP(A1,A2,1,3)', 1),
@@ -1515,3 +1524,75 @@ def test_aggregates_logical_arguments_serialization(tmp_path, extension):
     compiler.to_file(path)
     from_file = ExcelCompiler.from_file(path)
     assert [from_file.evaluate(f'Sheet!B{row}') for row in (1, 2, 3)] == expected
+
+
+def test_quoted_error_text_to_file(tmp_path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'S'
+    ws['A1'] = 1
+    ws['B1'] = '="#N/A"'
+    ws['C1'] = '=IF(A1=1,B1,"x")'
+    compiler = ExcelCompiler(excel=wb)
+    assert compiler.evaluate('S!C1') == '#N/A'
+    compiler.trim_graph(['S!A1'], ['S!C1'])
+    path = str(tmp_path / 'quoted.yml')
+    compiler.to_file(path)
+    assert '#N/A' in Path(path).read_text()
+    assert ExcelCompiler.from_file(path).evaluate('S!C1') == '#N/A'
+
+
+def test_saved_error_text_is_not_an_error(tmp_path):
+    # Cached string values and literal text cells spelling an error code
+    # are text; a real error cell stays an error.
+    for data_type, expected in (('s', QuotedErrorText), ('e', str)):
+        cell = mock.Mock(value='#N/A', data_type=data_type)
+        assert type(_OpxRange.cell_value(cell)) is expected
+
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'] = '#N/A'
+    ws['A1'].data_type = 's'
+    ws['B1'] = '=ISERROR(A1)'
+    ws['C1'] = '#DIV/0!'
+    ws['C1'].data_type = 'e'
+    ws['D1'] = '=ISERROR(C1)'
+    path = str(tmp_path / 'saved.xlsx')
+    wb.save(path)
+    compiler = ExcelCompiler(path)
+    assert compiler.evaluate('Sheet!B1') is False
+    assert compiler.evaluate('Sheet!D1') is True
+
+
+@pytest.mark.parametrize('extension', ('yml', 'json', 'pkl'))
+def test_quoted_error_text_survives_reload(tmp_path, extension):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'My Sheet'
+    ws['A1'] = '#N/A'
+    ws['A1'].data_type = 's'
+    ws['A2'] = '="#N/A"'
+    ws['A3'] = '#N/A'
+    ws['A3'].data_type = 'e'
+    ws['A4'] = 1
+    ws['B1'] = '=ISERROR(A1)'
+    ws['B2'] = '=IF(A4=1,ISERROR(A2))'
+    ws['B3'] = '=ISERROR(A3)'
+    ws['B4'] = '=IF(A4=1,SUMPRODUCT(--ISERROR(A1:A3)))'
+    outputs = [f'My Sheet!B{row}' for row in (1, 2, 3, 4)]
+    expected = [False, False, True, 1]
+
+    compiler = ExcelCompiler(excel=wb)
+    assert [compiler.evaluate(output) for output in outputs] == expected
+    # A2 does not depend on the inputs, so it is reduced to a value
+    compiler.trim_graph(['My Sheet!A1', 'My Sheet!A3', 'My Sheet!A4'], outputs)
+
+    # reload twice, to check that a reloaded model saves the same way
+    for name in ('first', 'second'):
+        path = str(tmp_path / f'{name}.{extension}')
+        compiler.to_file(path)
+        compiler = ExcelCompiler.from_file(path)
+        # a change of input makes the outputs calculate again
+        compiler.set_value('My Sheet!A4', 0)
+        compiler.set_value('My Sheet!A4', 1)
+        assert [compiler.evaluate(output) for output in outputs] == expected

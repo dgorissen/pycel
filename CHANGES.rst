@@ -30,6 +30,8 @@ and this project adheres to `Semantic Versioning <https://semver.org/spec/v2.0.0
 Added
 -----
 
+* Added COUNTA(), COUNTBLANK(), PRODUCT() and SUMSQ().  SUBTOTAL() needs COUNTA() for the
+  function numbers 3 and 103 and PRODUCT() for 6 and 106
 * Added MEDIAN(), STDEV(), STDEV.S(), STDEV.P(), STDEVP(), VAR(), VAR.S(), VAR.P() and
   VARP() functions
 * Added PMT(), IPMT(), PPMT(), FV(), NPER(), RATE() and IRR()
@@ -48,9 +50,17 @@ Changed
 Fixed
 -----
 
+* Fixed ``~`` before a wildcard, such as "a~*c", in COUNTIF(), MATCH(), VLOOKUP() and
+  the other criteria and lookup functions, which looked for the ``~`` as well
+* Fixed wildcards not matching text with a line break, and a criteria with a line
+  break raising AttributeError
+* Fixed a quoted string that spells an error code being treated as that error, also for
+  a text cell or a saved text result (=ISERROR("#N/A") is FALSE) (#198, thanks @hunkyukang)
 * Fixed LARGE() and SMALL() to ignore a cell with a number stored as text
 * Fixed TEXT() returning #VALUE! for a format with a currency or locale tag, such as
   "[$€-407]#,##0" or "[$-409]d-mmm-yy"
+* Fixed TEXT() to carry a fraction of a second that rounds up to 1 into the seconds,
+  up to the date (59.96 seconds as "mm:ss.0" is "01:00.0", not "00:59.10")
 * Fixed SUMIF(), SUMIFS(), AVERAGEIF(), AVERAGEIFS(), MAXIFS() and MINIFS() to ignore
   the logical values in the cells they sum, average or compare
 * Fixed SLOPE(), INTERCEPT() and FORECAST() to ignore a pair in which a cell is empty,
@@ -141,7 +151,12 @@ Fixed
   like a number, as Excel does (#225)
 * Fixed YEARFRAC() basis 1 for a span of exactly one year that includes
   29 Feb, which returned 1.00137 instead of 1 (#224)
+* Fixed YEARFRAC() to ignore the time of day of its dates, as Excel does
+  (=YEARFRAC(1.75,361.25,2) is 1, not 0.99861)
 * Fixed NOT() to work element-wise on ranges and arrays
+* Fixed YEAR(), MONTH(), DAY(), WEEKDAY(), ISOWEEKNUM(), HOUR(), MINUTE() and SECOND()
+  to work element-wise on ranges and arrays, instead of using only the first cell or
+  raising TypeError (=SUMPRODUCT((MONTH(A1:A9)=3)*B1:B9))
 * Fixed IF() to return FALSE instead of 0 when the condition is false and there is
   no third argument (=IF(1>5,"big")&"" is "FALSE")
 * Fixed SUM(), MAX(), MIN(), AVERAGE(), COUNT(), NPV(), LARGE() and SMALL() to count a

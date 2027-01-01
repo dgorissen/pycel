@@ -122,7 +122,7 @@ def _match(lookup_value, lookup_array, match_type=1):
 
         if lookup_value.cmp_type == 1:
             # string matches might be wildcards
-            re_compare = build_wildcard_re(lookup_value.value)
+            re_compare = build_wildcard_re(lookup_value.value, special='?*~')
             if re_compare is not None:
                 def compare(idx, val):  # noqa: F811
                     if re_compare(val.value):

@@ -24,7 +24,19 @@ from openpyxl.utils import (
 )
 
 
-ERROR_CODES = frozenset(Tokenizer.ERROR_CODES)
+class QuotedErrorText(str):
+    """A formula string literal that happens to spell an Excel error."""
+
+
+class _ErrorCodes(frozenset):
+    # Check errors with `value in ERROR_CODES`, not only
+    # `value == NA_ERROR`: equality cannot tell quoted error text
+    # (QuotedErrorText) from a real error operand.
+    def __contains__(self, value):
+        return not isinstance(value, QuotedErrorText) and super().__contains__(value)
+
+
+ERROR_CODES = _ErrorCodes(Tokenizer.ERROR_CODES)
 DIV0 = '#DIV/0!'
 EMPTY = '#EMPTY!'
 VALUE_ERROR = '#VALUE!'
@@ -59,8 +71,7 @@ TABLE_SELECTOR_RE = re.compile(
 
 QUESTION_MARK_RE = re.compile(r'\?(?<!~)')
 STAR_RE = re.compile(r'\*(?<!~)')
-WILDCARD_PRESENT_RE = re.compile(r'(?<!~)[?*]')
-WILDCARD_SPLIT_RE = re.compile(r'(~[?*]|[?*])')
+WILDCARD_SPLIT_RE = re.compile(r'(~.?|[?*])', re.DOTALL)
 
 MAX_COL = 16384
 MAX_ROW = 1048576
@@ -81,7 +92,7 @@ OPERATORS = {
     '<>': operator.ne,
 }
 
-OPERATORS_RE = re.compile('^(?P<oper>(=|<>|<=?|>=?))?(?P<value>.*)$')
+OPERATORS_RE = re.compile('^(?P<oper>(=|<>|<=?|>=?))?(?P<value>.*)$', re.DOTALL)
 
 PYTHON_AST_OPERATORS = {
     'Eq': operator.eq,
@@ -1117,17 +1128,24 @@ def handle_ifs(args, op_range=None):
     return tuple(idx for idx, cnt in index_counts.items() if cnt == ifs_count)
 
 
-def build_wildcard_re(lookup_value):
+def build_wildcard_re(lookup_value, special='?*'):
     """Build a regex check for excel wildcard criteria (? and *)
 
-    Only ? and * are wildcards; ~? and ~* are literal characters. Every
-    other character in the criteria is a literal too, so it is escaped:
+    Only ? and * are wildcards, and they match line breaks too. A ~ makes
+    the character after it a literal, as in ~?, ~* and ~~, and is ignored
+    at the end of the text.
+
+    The text is only read this way if it has one of the special characters,
+    else None is returned. For the lookup functions a ~ is one of them, but
+    COUNTIF() and the like compare "a~b" as it is.
+
+    Every other character in the criteria is a literal too, so it is escaped:
     compiling the criteria text as a plain regular expression treated
     characters like (, ), + or | as regex syntax, so a criteria with a
     stray parenthesis raised re.error during evaluate, and nested
     quantifiers backtracked exponentially on ordinary cell text.
     """
-    if not WILDCARD_PRESENT_RE.search(lookup_value):
+    if not any(char in lookup_value for char in special):
         return None
 
     regex = ''.join(
@@ -1138,11 +1156,11 @@ def build_wildcard_re(lookup_value):
         for seg in WILDCARD_SPLIT_RE.split(lookup_value)
         if seg
     )
-    compiled = re.compile(f'^{regex.lower()}$')
+    compiled = re.compile(regex.lower(), re.DOTALL)
     # wildcard criteria only match text cells; other value types
     # (numbers, booleans, errors) do not match and must not be lowered
     return lambda x: isinstance(x, str) and x not in ERROR_CODES and \
-        compiled.match(x.lower()) is not None
+        compiled.fullmatch(x.lower()) is not None
 
 
 def criteria_parser(criteria):

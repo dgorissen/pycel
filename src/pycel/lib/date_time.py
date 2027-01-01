@@ -51,7 +51,7 @@ def _is_serial_number(value):
 def serial_number_wrapper(f):
     """Validations and conversions for date-time serial numbers"""
     @functools.wraps(f)
-    @excel_helper(number_params=0)
+    @excel_helper(cse_params=0, number_params=0)
     def wrapped(date_serial_number):
         if not _is_serial_number(date_serial_number):
             return NUM_ERROR
@@ -62,6 +62,7 @@ def serial_number_wrapper(f):
 def time_value_wrapper(f):
     """Validations and conversions for date values"""
     @functools.wraps(f)
+    @excel_helper(cse_params=0, err_str_params=None)
     def wrapped(a_timevalue):
         if isinstance(a_timevalue, str):
             try:
@@ -242,9 +243,9 @@ class DateTimeFormatter:
         'ss': lambda d: "{:02d}".format(d.second),
         's': lambda d: str(d.second),
         '.': lambda d: ".",
-        '.0': lambda d: ".{:01d}".format(round(d.microsecond / 100000)),
-        '.00': lambda d: ".{:02d}".format(round(d.microsecond / 10000)),
-        '.000': lambda d: ".{:03d}".format(round(d.microsecond / 1000)),
+        '.0': lambda d: ".{:01d}".format(min(round(d.microsecond / 100000), 9)),
+        '.00': lambda d: ".{:02d}".format(min(round(d.microsecond / 10000), 99)),
+        '.000': lambda d: ".{:03d}".format(min(round(d.microsecond / 1000), 999)),
         '[h]': lambda d: str(d._elapsed('h')),
         '[m]': lambda d: str(d._elapsed('m')),
         '[s]': lambda d: str(d._elapsed('s')),
@@ -363,6 +364,26 @@ class DateTimeFormatter:
         if serial_number < 0 or DATE_MAX_INT <= serial_number:
             return None
         return cls(serial_number, time)
+
+    def round_seconds(self, digits):
+        """Round to the digits shown after the seconds, which can carry up to the day
+
+        :param digits: number of digits in the fraction of a second, 1 to 3
+        :return: cls instance with the rounded date and time
+        """
+        if not hasattr(self, 'hour'):
+            # out of the date range, there is no time to round
+            return self
+
+        unit = 10 ** (6 - digits)
+        rounded = dt.timedelta(
+            hours=self.hour, minutes=self.minute, seconds=self.second,
+            microseconds=round(self.microsecond / unit) * unit)
+        datestamp = int(self.serial_number) + rounded.days
+        if self.hour == 0 and self.serial_number % 1 > 0.5:
+            # less than a microsecond before midnight, the time is already 0:00
+            datestamp += 1
+        return type(self)(datestamp, (dt.datetime.min + rounded).time())
 
     def _strftime(self, format):
         return self._datetime.strftime(format)
@@ -764,7 +785,7 @@ WEEKDAY_RETURN_TYPES = {
 }
 
 
-@excel_helper(number_params=-1)
+@excel_helper(cse_params=0, number_params=-1)
 def weekday(serial_number, return_type=1):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   weekday-function-60e44483-2ed1-439f-8bd0-e404c190949a
@@ -855,6 +876,7 @@ def yearfrac(start_date, end_date, basis=0):
     except TypeError:
         return VALUE_ERROR
 
+    start_date, end_date = math.floor(start_date), math.floor(end_date)
     if start_date > end_date:  # switch dates if start_date > end_date
         start_date, end_date = end_date, start_date
 
