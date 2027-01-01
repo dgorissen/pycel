@@ -47,6 +47,10 @@ Changed
 Fixed
 -----
 
+* Fixed ``~`` before a wildcard, such as "a~*c", in COUNTIF(), MATCH(), VLOOKUP() and
+  the other criteria and lookup functions, which looked for the ``~`` as well
+* Fixed wildcards not matching text with a line break, and a criteria with a line
+  break raising AttributeError
 * Fixed a quoted string that spells an error code being treated as that error, also for
   a text cell or a saved text result (=ISERROR("#N/A") is FALSE) (#198, thanks @hunkyukang)
 * Fixed LARGE() and SMALL() to ignore a cell with a number stored as text

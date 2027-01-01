@@ -416,6 +416,22 @@ def test_lookup_error():
         ('Th?t', ['zyzzy', 1, False, DIV0, 'That', 'TheEnd'], 0, 5),
         ('Th?t', ['xyzzy', 1, False, DIV0, 'Tht', 'TheEnd'], 0, NA_ERROR),
         ('Th*t', ['xyzzy', 1, False, DIV0, 'Tat', 'TheEnd'], 0, NA_ERROR),
+
+        # a ~ makes the next character a literal, with or without a wildcard
+        ('a~*c', ['abc', 'a~*c', 'a*c'], 0, 3),
+        ('A~?C', ['abc', 'a?c'], 0, 2),
+        ('~~*', ['ab', '~ab'], 0, 2),
+        ('a~~c', ['a~~c', 'a~c'], 0, 2),
+        ('a~c', ['a~c', 'ac'], 0, 2),
+        ('ac~', ['ac~', 'ac'], 0, 2),
+        ('a~c', ['a~c'], 0, NA_ERROR),
+        # only for an exact match
+        ('a~c', ['a~c'], 1, 1),
+        ('a~c', ['a~c'], -1, 1),
+
+        ('a*c', ['ab', 'a\nb\nc'], 0, 2),
+        ('a?b', ['ab', 'a\nb'], 0, 2),
+        ('*b', ['ab\n', 'a\nb'], 0, 2),
     )
 )
 def test_match(lookup_value, lookup_array, match_type, expected):
