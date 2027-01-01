@@ -40,10 +40,13 @@ if sys.version_info >= (3, 8):  # pragma: no cover
 else:  # pragma: no cover
     # ::TODO:: remove when Pyton 3.7 is obsolete
     def prod(values):
-        return np.prod(list(values))
+        result = 1
+        for value in values:
+            result *= value
+        return result
 
 
-def _numerics(*args, keep_bools=False, to_number=lambda x: x):
+def _numerics(*args):
     # ignore non numeric cells
     args = tuple(flatten(args))
     error = next((x for x in args if x in ERROR_CODES), None)
@@ -51,10 +54,10 @@ def _numerics(*args, keep_bools=False, to_number=lambda x: x):
         # return the first error in the list
         return error
     else:
-        args = (
-            to_number(a) for a in args if keep_bools or not isinstance(a, bool)
+        return tuple(
+            x for x in args
+            if isinstance(x, (int, float)) and not isinstance(x, bool)
         )
-        return tuple(x for x in args if isinstance(x, (int, float)))
 
 
 @excel_math_func
@@ -534,10 +537,7 @@ def sumifs(sum_range, *args):
     if isinstance(coords, str):
         return coords
 
-    numerics = _numerics(
-        (sum_range[r][c] for r, c in coords),
-        keep_bools=True
-    )
+    numerics = _numerics(sum_range[r][c] for r, c in coords)
     # _numerics returns the first error code found in the range
     if isinstance(numerics, str):
         return numerics
@@ -574,14 +574,15 @@ def sumproduct(*args):
     if len(sizes) != 1:
         return VALUE_ERROR
 
-    # put the values into numpy vectors
-    values = np.array(tuple(tuple(
-        x if isinstance(x, (float, int)) and not isinstance(x, bool) else 0
-        for x in flatten(arg)) for arg in args))
+    def number_or_zero(value):
+        if isinstance(value, float):
+            return float(value)  # Return a Python number even for a numpy float.
+        return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
-    # return the sum product as a Python number: a numpy integer is not an int,
-    # so SUM(), ISNUMBER(), etc. would not take the result as a number
-    return sum(np.prod(values, axis=0).tolist())
+    # Multiply as Python numbers, as in the scalar case. With integer
+    # ranges, np.prod() can wrap around before we add the products.
+    ranges = (flatten(arg, number_or_zero) for arg in args)
+    return sum(prod(cells) for cells in zip(*ranges))
 
 
 @excel_math_func

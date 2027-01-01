@@ -946,12 +946,13 @@ def test_find_corresponding_index():
     assert ((0, 1), (0, 2)) == find_corresponding_index((list('ABB'), ), 'B')
     assert ((0, 1), (0, 2)) == find_corresponding_index((list('ABB'), ), '<>A')
     assert () == find_corresponding_index((list('ABB'), ), 'D')
+    assert ((0, 1),) == find_corresponding_index(((1, 0, None), ), None)
 
     with pytest.raises(TypeError):
         find_corresponding_index('ABB', '<B')
 
     with pytest.raises(ValueError):
-        find_corresponding_index((list('ABB'), ), None)
+        find_corresponding_index((list('ABB'), ), ())
 
 
 @pytest.mark.parametrize(
@@ -1141,6 +1142,14 @@ def test_list_like(value, expected):
         (True, True, True),
         (False, False, True),
         (False, True, False),
+
+        (0, None, True),
+        ('0', None, True),
+        (1, None, False),
+        (False, None, False),
+        ('', None, False),
+        ('a', None, False),
+        (None, None, False),
 
         (45366, '3/15/2024', True),
         (45366, '>=2024-03-15', True),

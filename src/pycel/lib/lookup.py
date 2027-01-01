@@ -92,7 +92,7 @@ def _match(lookup_value, lookup_array, match_type=1):
     """
     lookup_value = ExcelCmp(lookup_value)
 
-    if match_type == 1:
+    if match_type > 0:
         # Excel ignores empty cells and values of another type than the lookup
         # value, such as the errors in =LOOKUP(2,1/(A1:A8="x"),B1:B8). They
         # cannot be ordered with the other values, so leaving them in place

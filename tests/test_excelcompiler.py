@@ -743,6 +743,69 @@ def test_multi_area_range_defined_name():
     assert (3, 10, 4) == excel_compiler.evaluate(output_addrs[0])
 
 
+@pytest.fixture
+def defined_names_wb():
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'] = 1
+    ws['A2'] = 2
+    ws['A3'] = '=A1+A2'
+    ws['B1'] = '=SUM(both)'
+    for name, attr_text in (
+            ('first', 'Sheet!$A$1'),
+            ('both', 'Sheet!$A$1:$A$2'),
+            ('together', 'Sheet!$A$3'),
+            ('areas', 'Sheet!$A$3,Sheet!$A$1:$A$2')):
+        wb.defined_names.append(DefinedName(name=name, attr_text=attr_text))
+    return wb
+
+
+@pytest.mark.parametrize('cycles', (False, True))
+def test_evaluate_defined_name(defined_names_wb, cycles):
+    excel_compiler = ExcelCompiler(excel=defined_names_wb, cycles=cycles)
+
+    assert 3 == excel_compiler.evaluate('together')
+    assert (1, 2) == excel_compiler.evaluate('both')
+    assert (3, (1, 2)) == excel_compiler.evaluate('areas')
+    assert [3, 1] == excel_compiler.evaluate(['together', 'Sheet!A1'])
+
+    with pytest.raises(ValueError, match='unknown is not a valid coordinate or range'):
+        excel_compiler.evaluate('unknown')
+
+
+def test_set_value_defined_name(defined_names_wb):
+    excel_compiler = ExcelCompiler(excel=defined_names_wb)
+    assert (3, 3) == excel_compiler.evaluate(('together', 'Sheet!B1'))
+
+    excel_compiler.set_value('first', 10)
+    assert (12, 12) == excel_compiler.evaluate(('together', 'Sheet!B1'))
+
+    excel_compiler.set_value('both', (3, 4))
+    assert (7, 7) == excel_compiler.evaluate(('together', 'Sheet!B1'))
+
+    excel_compiler.set_value('both', (4, 5), set_as_range=True)
+    assert 9 == excel_compiler.evaluate('Sheet!B1')
+
+    excel_compiler.set_value(['first', 'Sheet!A2'], [5, 6])
+    assert (11, 11) == excel_compiler.evaluate(('together', 'Sheet!B1'))
+
+    with pytest.raises(ValueError, match='both is not a valid coordinate'):
+        excel_compiler.set_value(['both'], [1])
+
+
+def test_defined_name_from_file(defined_names_wb, tmpdir):
+    excel_compiler = ExcelCompiler(excel=defined_names_wb)
+    assert 3 == excel_compiler.evaluate('together')
+
+    # the names are not saved in the serialized files
+    filename = os.path.join(str(tmpdir), 'defined_names.yml')
+    excel_compiler.to_file(filename)
+    excel_compiler = ExcelCompiler.from_file(filename)
+    assert 3 == excel_compiler.evaluate('Sheet!A3')
+    with pytest.raises(ValueError, match='together is not a valid coordinate or range'):
+        excel_compiler.evaluate('together')
+
+
 def test_unbounded_countifs():
     wb = Workbook()
     ws = wb.active

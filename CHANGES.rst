@@ -33,6 +33,8 @@ Added
 * Added MEDIAN(), STDEV(), STDEV.S(), STDEV.P(), STDEVP(), VAR(), VAR.S(), VAR.P() and
   VARP() functions
 * Added SWITCH() function
+* Added defined names as addresses for ExcelCompiler.evaluate() and
+  ExcelCompiler.set_value() (#153)
 * Added ERF() with the optional upper_limit argument
 * Added RAND() and RANDBETWEEN() (thanks @jiboncom).  As with TODAY() and NOW(), a
   value is kept until the cell is reset or ExcelCompiler.recalculate() is called
@@ -45,7 +47,16 @@ Changed
 Fixed
 -----
 
+* Fixed LARGE() and SMALL() to ignore a cell with a number stored as text
+* Fixed TEXT() returning #VALUE! for a format with a currency or locale tag, such as
+  "[$€-407]#,##0" or "[$-409]d-mmm-yy"
+* Fixed SUMIF(), SUMIFS(), AVERAGEIF(), AVERAGEIFS(), MAXIFS() and MINIFS() to ignore
+  the logical values in the cells they sum, average or compare
+* Fixed SLOPE(), INTERCEPT() and FORECAST() to ignore a pair in which a cell is empty,
+  text or a logical value, instead of returning #VALUE!
 * Fixed formulas with a line break inside a string failing to compile
+* Fixed MATCH() with a match_type greater than 0 other than 1, such as 2 or 0.5,
+  to search as match_type 1, as Excel does, instead of as match_type -1
 * Fixed spaces next to the ':' or '!' of a reference, as in =SUM(Sheet1! A1 : A2),
   giving #NAME? or a parser error (#136, thanks @igheorghita)
 * Fixed XOR() to return TRUE or FALSE instead of 1 or 0 (=XOR(TRUE,FALSE)&"" is "TRUE")
@@ -54,6 +65,8 @@ Fixed
   calculation on and no saved results, such as one passed as ``ExcelCompiler(excel=workbook)``
 * Fixed ISOWEEKNUM() and WEEKNUM(,21) to return 52 for the serial numbers 0 and 1
 * Fixed TRIM() to strip leading and trailing spaces
+* Fixed SMALL() to truncate a fractional k, as Excel does, instead of rounding
+  it up (=SMALL(A1:A8,1.9) is the smallest value, not the second smallest)
 * Fixed small and large numbers joined to text or passed to a text function to
   be written as Excel does (=0.00001&"" is "0.00001", =1E+20&"" is "1E+20")
 * Fixed ExcelCompiler.value_tree_str() to apply its ``indent`` argument, which was ignored
@@ -95,6 +108,8 @@ Fixed
   with TRUE, and the criteria TRUE does not take a cell with 1
 * Fixed ``<>`` criteria with a wildcard, such as "<>a*", in COUNTIF(), SUMIFS() and
   the other criteria functions, which took the wildcard as a plain character
+* Fixed COUNTIF(), SUMIF(), AVERAGEIF() and the other criteria functions to take
+  an empty cell as the criteria 0, as Excel does, instead of raising ValueError
 * Fixed SUMIFS()/AVERAGEIFS()/COUNTIFS()/MAXIFS()/MINIFS() to return #VALUE!
   for unpaired or missing criteria arguments instead of raising AssertionError
   (which is stripped under ``python -O``)
@@ -154,6 +169,8 @@ Fixed
   (ROUND(25,-1) is 30, not 20), as Excel does
 * Fixed TRUNC() dropping the last kept digit (TRUNC(19.99,2) is 19.99, not
   19.98) and raising OverflowError for a large num_digits (TRUNC(1.5,400))
+* Fixed SUMPRODUCT() returning a negative number or zero for positive integer
+  ranges when a product overflows a signed 64-bit integer (#274)
 * Fixed SUMPRODUCT() of whole numbers being ignored by SUM(), AVERAGE(), MAX(),
   COUNT(), SUMIF() and ISNUMBER(), because the result was a numpy integer
 * Fixed ROUND(), ROUNDUP(), ROUNDDOWN() and TRUNC() raising decimal.InvalidOperation

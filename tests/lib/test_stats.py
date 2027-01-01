@@ -183,9 +183,6 @@ class TestCountIfs:
         ([[1, 2, 3, 4]], [[2, 3, 4, 5]], 1, -1, 1.5, 2.5),
         ([[1, 2, 3, 4]], [[-2, -3, -4, -5]], -1, -1, 1.5, -2.5),
         ([[-1, -2, -3, -4]], [[2, 3, 4, 5]], -1, 1, -1.5, 2.5),
-        ([[1, 2, 3, 'a']], [[2, 3, 4, 5]], VALUE_ERROR, VALUE_ERROR, VALUE_ERROR, 2.5),
-        ([[1, 2, 3, 4]], [[2, 3, 4, 'a']], VALUE_ERROR, VALUE_ERROR, VALUE_ERROR, 2.5),
-        ([[1, 2], [3, 4]], [[2, 3, 4, 5]], NA_ERROR, NA_ERROR, NA_ERROR, 2.5),
         (NUM_ERROR, [[2, 3, 4, 5]], NUM_ERROR, NUM_ERROR, NUM_ERROR, 2.5),
         ([[1, 2, 3, 4]], NAME_ERROR, NAME_ERROR, NAME_ERROR, NAME_ERROR, 2.5),
         ([[1, 2, 3, 4]], [[2, 3, 4, 5]], None, None, REF_ERROR, REF_ERROR),
@@ -219,6 +216,49 @@ def test_forecast_intercept_slope_trend(
     if expected_fit == DIV0:
         expected_fit = sum(Y[0]) / len(Y[0])
     assert trend(Y, X, input_x) == approx_with_error(expected_fit)
+
+
+@pytest.mark.parametrize(
+    'Y, X, expected_slope, expected_intercept, expected_forecast', (
+        # a pair with an empty cell, text or a logical value is ignored
+        (((1, ), (2, ), (None, ), (4, )), ((2, ), (3, ), (9, ), (5, )), 1, -1, 1.5),
+        (((1, ), (2, ), (3, ), (4, )), ((2, ), (3, ), (None, ), (5, )), 1, -1, 1.5),
+        (((1, 2, 3, 'a'), ), ((2, 3, 4, 5), ), 1, -1, 1.5),
+        (((1, 2, 3, 4), ), ((2, 3, 4, '5'), ), 1, -1, 1.5),
+        (((1, 2, True, 4), ), ((2, 3, 4, 5), ), 1, -1, 1.5),
+        (((None, 2, 3, 4), ), ((2, 'a', 4, 5), ), 1, -1, 1.5),
+        # fewer than two pairs are left
+        (((1, None), ), ((2, 3), ), DIV0, DIV0, DIV0),
+        (((None, None), ), ((2, 3), ), DIV0, DIV0, DIV0),
+        ((('a', 'b'), ), ((2, 3), ), DIV0, DIV0, DIV0),
+        (1, 2, DIV0, DIV0, DIV0),
+        # only the number of cells has to match, not the shape
+        (((1, 2), (3, 4)), ((2, 3, 4, 5), ), 1, -1, 1.5),
+        (((1, ), (2, ), (3, )), ((2, 3, 4), ), 1, -1, 1.5),
+        (((1, 2, 3, None), ), ((2, 3, 4), ), NA_ERROR, NA_ERROR, NA_ERROR),
+    )
+)
+def test_forecast_intercept_slope_ignored_pairs(
+        Y, X, expected_slope, expected_intercept, expected_forecast):
+    for result, expected in (
+        (slope(Y, X), expected_slope),
+        (intercept(Y, X), expected_intercept),
+        (forecast(2.5, Y, X), expected_forecast),
+    ):
+        if expected in ERROR_CODES:
+            assert result == expected
+        else:
+            assert result == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    'Y, X', (
+        ([[1, 2, 3, 'a']], [[2, 3, 4, 5]]),
+        ([[1, 2, 3, 4]], [[2, 3, 4, 'a']]),
+    )
+)
+def test_trend_non_numeric(Y, X):
+    assert trend(Y, X, 2.5) == VALUE_ERROR
 
 
 class TestVariousIfsSizing:
@@ -327,8 +367,8 @@ class TestVariousIfsSizing:
         (99, 1, 99),
         ('99', 1, 99),
         ('99.9', 1, 99.9),
-        (['99', 9], 1, 99),
-        (['99.9', 9], 1, 99.9),
+        (['99', 9], 1, 9),
+        (['99.9', 9], 2, NUM_ERROR),
         ([3, 1, 2], None, NUM_ERROR),
         ([3, 1, 2], 0, NUM_ERROR),
         ([3, 1, 2], 4, NUM_ERROR),
@@ -336,7 +376,7 @@ class TestVariousIfsSizing:
         ([3, 1, 'aa'], 3, NUM_ERROR),
         ([3, 1, True], 1, 3),
         ([3, 1, True], 3, NUM_ERROR),
-        ([3, 1, '2'], 2, 2),
+        ([3, 1, '2'], 2, 1),
         ([3, 1, REF_ERROR], 1, REF_ERROR),
     )
 )
@@ -544,9 +584,12 @@ def test_max_min(data, max_expected, min_expected):
         ([3, 1, 2], 3, 3),
         ([3, 1, 2], 4, NUM_ERROR),
         ([3, 1, 2], '2', 2),
-        ([3, 1, 2], 1.1, 2),
-        ([3, 1, 2], '1.1', 2),
+        ([3, 1, 2], 1.1, 1),
+        ([3, 1, 2], '1.1', 1),
+        ([3, 1, 2], 1.9, 1),
+        ([3, 1, 2], 2.5, 2),
         ([3, 1, 2], 0.1, NUM_ERROR),
+        ([3, 1, 2], 0.99, NUM_ERROR),
         ([3, 1, 2], 3.1, NUM_ERROR),
         ([3, 1, 2], 'abc', VALUE_ERROR),
         ([3, 1, 2], True, 1),
@@ -560,8 +603,8 @@ def test_max_min(data, max_expected, min_expected):
         (99, 1, 99),
         ('99', 1, 99),
         ('99.9', 1, 99.9),
-        (['99', 999], 1, 99),
-        (['99.9', 999], 1, 99.9),
+        (['99', 999], 1, 999),
+        (['99.9', 999], 2, NUM_ERROR),
         ([3, 1, 2], None, NUM_ERROR),
         ([3, 1, 2], 0, NUM_ERROR),
         ([3, 1, 2], 4, NUM_ERROR),
@@ -569,7 +612,7 @@ def test_max_min(data, max_expected, min_expected):
         ([3, 1, 'aa'], 3, NUM_ERROR),
         ([3, 1, True], 1, 1),
         ([3, 1, True], 3, NUM_ERROR),
-        ([3, 1, '2'], 2, 2),
+        ([3, 1, '2'], 2, 3),
         ([3, 1, REF_ERROR], 1, REF_ERROR),
     )
 )
@@ -637,6 +680,25 @@ def test_countif_wildcard_mixed_types(rng, criteria, expected):
 def test_ifs_error_cells_propagate(func, op_range, expected):
     rng = ((1, 1, 1), )
     assert func(op_range, rng, 1) == expected
+
+
+@pytest.mark.parametrize(
+    'values, criteria, expected', (
+        # values, criteria, (sumifs, averageifs, maxifs, minifs)
+        ((10, True, False, '30', None, -3), '>0', (7, 3.5, 10, -3)),
+        ((10, True, False, '30', None, -3), '<4', (10, 10, 10, 10)),
+        ((10, True, False, '30', None, -3), '>1', (-3, -3, -3, -3)),
+        ((10, True, False, '30', None, -3), 2, (0, DIV0, 0, 0)),
+        ((True, False, None, 'a', '5', True), '>0', (0, DIV0, 0, 0)),
+    )
+)
+def test_ifs_ignore_logical_values(values, criteria, expected):
+    rng = ((1, 2, 3, 4, 5, 6), )
+    results = tuple(
+        func((values, ), rng, criteria)
+        for func in (sumifs, averageifs, maxifs, minifs)
+    )
+    assert results == expected
 
 
 def test_maxifs_odd_args_len():

@@ -1173,6 +1173,10 @@ def criteria_parser(criteria):
        asterisk, type a tilde (~) preceding the character.
     """
 
+    if criteria is None:
+        # the criteria of an empty cell is the number 0
+        criteria = 0
+
     if isinstance(criteria, bool):
         # a logical value is not a number: TRUE does not take the cells with 1
         def check(x):
