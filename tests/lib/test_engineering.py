@@ -140,6 +140,7 @@ def test_base2dec_errors(value):
         (True, 2, '#VALUE!'),
         (True, 8, '#VALUE!'),
         (True, 16, '#VALUE!'),
+        (None, 8, '#NUM!'),
     )
 )
 def test_dec2base(value, base, expected):
@@ -241,6 +242,7 @@ def test_dec2base_number_text(value, expected):
         (1E15, 'x', VALUE_ERROR),
         (NA_ERROR, 'x', VALUE_ERROR),
         ('x', NA_ERROR, NA_ERROR),
+        (1, ((1, 2),), VALUE_ERROR),
     )
 )
 def test_dec2base_places_arg(value, places, expected):

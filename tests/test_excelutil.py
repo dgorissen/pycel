@@ -43,6 +43,7 @@ from pycel.excelutil import (
     NA_ERROR,
     NULL_ERROR,
     NUM_ERROR,
+    number_to_string,
     OPERATORS,
     PyCelException,
     range_boundaries,
@@ -710,6 +711,16 @@ def test_coerce_to_number(value, expected, expected_type, convert_all):
 )
 def test_coerce_to_string(value, expected):
     assert coerce_to_string(value) == expected
+
+
+@pytest.mark.parametrize(
+    'value, expected', (
+        ('abc', 'abc'),
+        ('1,000', '1,000'),
+    )
+)
+def test_number_to_string_not_a_number(value, expected):
+    assert number_to_string(value) == expected
 
 
 @pytest.mark.parametrize(
@@ -1494,6 +1505,7 @@ def test_excel_cmp(lval, op, rval, expected):
         (10, 'Pow', 400, NUM_ERROR),
         (10.0, 'Pow', 400, NUM_ERROR),
         (-1E+308, 'Sub', 1E+308, NUM_ERROR),
+        (1E+308, 'Div', 0.1, NUM_ERROR),
         (-1, 'Pow', 0.5, NUM_ERROR),
         (2, 'Pow', 1000, 2 ** 1000),
 

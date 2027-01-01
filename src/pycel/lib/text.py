@@ -469,9 +469,8 @@ class TextFormat:
         if mantissa >= 10:
             mantissa = mantissa.scaleb(-1)
             exponent += 1
-        mantissa = '{:f}'.format(mantissa)
-        if '.' in mantissa:
-            mantissa = mantissa.rstrip('0').rstrip('.')
+        # there are always decimals here, so only trailing zeros are stripped
+        mantissa = '{:f}'.format(mantissa).rstrip('0').rstrip('.')
         return '{}{}E{}{:02d}'.format(
             sign, mantissa, '-' if exponent < 0 else '+', abs(exponent))
 
@@ -506,7 +505,8 @@ class TextFormat:
         """Format a number in scientific notation, like 0.00E+00 or ##0.0E+0"""
         e_char, sign, exponent_digits = tokenized.exponent
         tokens = tokenized.tokens
-        split = next(i for i, t in enumerate(tokens) if t.type == self.TokenType.EXPONENT)
+        split = next(  # pragma: no branch (the caller checked there is an exponent)
+            i for i, t in enumerate(tokens) if t.type == self.TokenType.EXPONENT)
         mantissa_tokens, tail_tokens = tokens[:split], tokens[split + 1:]
 
         integer_tokens = tuple(it.takewhile(lambda t: t.token != '.', mantissa_tokens))

@@ -1181,9 +1181,18 @@ def test_trailing_backslash_cannot_inject_code(empty_eval_context):
 def test_dunder_attribute_access_rejected():
     # restricted builtins are hardening, not a boundary (issue #201):
     # the object-graph walk is refused at compile time
-    with pytest.raises(FormulaParserError):
-        ExcelFormula('x.__class__',
+    with pytest.raises(FormulaParserError, match='Invalid attribute access'):
+        ExcelFormula('=x.__class__',
                      formula_is_python_code=True).compiled_python
+
+
+@pytest.mark.parametrize('formula', (
+    '=SUM(SWITCH(1,1,TRUE))',
+    '=SUM(IFS(TRUE,TRUE))',
+))
+def test_computed_logical_through_pass_through_func(formula, empty_eval_context):
+    # no argument can be a reference, so SUM() counts the logical
+    assert empty_eval_context(ExcelFormula(formula)) == 1
 
 
 if __name__ == '__main__':

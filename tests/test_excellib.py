@@ -1023,6 +1023,33 @@ def test_loan_functions(function, args, expected):
         assert function(*args) == pytest.approx(expected, rel=1E-6, abs=1E-9)
 
 
+@pytest.mark.parametrize('interest, expected', (
+    # a rate of -100% leaves only the last payment
+    (-1, 100),
+    # below -100%: (1 + rate) is negative, as is every second power of it
+    (-3, -100),
+))
+def test_fv_rate_of_minus_one_or_less(interest, expected):
+    assert fv(interest, 2, -100) == pytest.approx(expected)
+
+
+def test_rate_takes_a_smaller_step_after_an_overflow():
+    # over 2000 periods a step of the solver towards -1 overflows
+    result = rate(2000, -100, 100000)
+    assert fv(result, 2000, -100, 100000) == pytest.approx(0, abs=1E-6)
+
+
+def test_rate_guess_that_overflows():
+    assert rate(1000, -1, 100, 0, 0, -0.9) == NUM_ERROR
+
+
+def test_rate_gives_up_from_a_guess_too_far_away():
+    # over 1000 periods each step raises 1 + rate by only about 0.1%, so the
+    # solver can not get from -40% to 0% in 100 steps
+    assert rate(1000, 0, 1, -1, 0, -0.4) == NUM_ERROR
+    assert rate(1000, 0, 1, -1, 0, -0.01) == pytest.approx(0, abs=1E-9)
+
+
 @pytest.mark.parametrize('type_', (0, 1))
 @pytest.mark.parametrize('interest', (0.004, 0, -0.02))
 def test_loan_functions_are_consistent(interest, type_):

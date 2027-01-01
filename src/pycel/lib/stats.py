@@ -761,7 +761,8 @@ def _std_norm_inv(probability):
     # precision; the lower tail of erfc keeps a tiny probability's digits
     for _ in range(2):
         density = math.exp(-z * z / 2) / math.sqrt(2 * math.pi)
-        if density == 0:
+        # can not underflow for any float probability, guards the division
+        if density == 0:  # pragma: no cover
             break
         if z < 0:
             error = 0.5 * math.erfc(-z / math.sqrt(2)) - probability
@@ -813,7 +814,8 @@ def _percentile(array, position_of):
         the position, 0 is the smallest number
     """
     data = _numerics(array)
-    if isinstance(data, str):
+    # the excel_helper of each caller has already returned any error in array
+    if isinstance(data, str):  # pragma: no cover
         return data
 
     position = position_of(len(data))
