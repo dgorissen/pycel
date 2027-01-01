@@ -36,17 +36,6 @@ from pycel.lib.function_helpers import (
 )
 
 
-if sys.version_info >= (3, 8):  # pragma: no cover
-    prod = math.prod
-else:  # pragma: no cover
-    # ::TODO:: remove when Pyton 3.7 is obsolete
-    def prod(values):
-        result = 1
-        for value in values:
-            result *= value
-        return result
-
-
 def _numerics(*args):
     # ignore non numeric cells
     args = tuple(flatten(args))
@@ -575,7 +564,7 @@ def product(*args):
         return data
 
     # if there are no numbers, return zero (is what excel does)
-    return _finite(prod(data)) if data else 0
+    return _finite(math.prod(data)) if data else 0
 
 
 @excel_helper(cse_params=-1)
@@ -755,7 +744,7 @@ def sumproduct(*args):
                     for x in args
                 )
                 try:
-                    return prod(values)
+                    return math.prod(values)
                 except TypeError:
                     pass
             return VALUE_ERROR
@@ -772,7 +761,7 @@ def sumproduct(*args):
     # Multiply as Python numbers, as in the scalar case. With integer
     # ranges, np.prod() can wrap around before we add the products.
     ranges = (flatten(arg, number_or_zero) for arg in args)
-    return sum(prod(cells) for cells in zip(*ranges))
+    return sum(math.prod(cells) for cells in zip(*ranges))
 
 
 def sumsq(*args):
