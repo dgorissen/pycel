@@ -24,12 +24,14 @@ from ruamel.yaml import YAML
 from pycel.excelformula import ExcelFormula
 from pycel.excelutil import (
     AddressCell,
+    AddressMultiAreaRange,
     AddressRange,
     ERROR_CODES,
     flatten,
     is_address,
     iterative_eval_tracker,
     list_like,
+    QuotedErrorText,
 )
 from pycel.excelwrapper import ExcelOpxWrapper, ExcelOpxWrapperNoData
 
@@ -204,6 +206,14 @@ class ExcelCompiler:
             # serialize the workbook filename (not the serialization path)
             filename=self.filename,
         ))
+        # the text formats save quoted error text as a plain string, so list
+        # where it is, to not reload it as an error
+        quoted = [addr for addr, value in extra_data['cell_map'].items()
+                  if isinstance(value, QuotedErrorText)]
+        extra_data.pop('quoted_error_text', None)
+        if quoted:
+            extra_data['quoted_error_text'] = quoted
+
         if not filename:
             filename = self.filename + ('.json' if is_json else '.yml')
 
@@ -215,6 +225,11 @@ class ExcelCompiler:
             with open(filename, 'w') as f:
                 ymlo = YAML()
                 ymlo.width = 120
+                # Quoted error text serializes as a plain string
+                ymlo.representer.add_representer(
+                    QuotedErrorText,
+                    lambda representer, data: representer.represent_str(
+                        str(data)))
                 ymlo.dump(extra_data, f)
         else:
             with open(filename, 'w') as f:
@@ -266,6 +281,10 @@ class ExcelCompiler:
         for address, lineno in range_todos:
             excel_compiler._make_cells(address)
             add_line_numbers(address.address, lineno)
+
+        for address in data.pop('quoted_error_text', ()):
+            cell = excel_compiler.cell_map[address]
+            cell.value = QuotedErrorText(cell.value)
 
         excel_compiler._process_gen_graph()
         del data['cell_map']
@@ -414,11 +433,19 @@ class ExcelCompiler:
         nx.draw_networkx_labels(self.dep_graph, pos)
         plt.show()
 
+    def _create_address(self, address, address_type=AddressRange):
+        """Create an address, a `str` can also be a defined name"""
+        try:
+            return address_type.create(address)
+        except ValueError:
+            # not a cell or range, so check the names defined in the workbook
+            return address_type.create(address, cell=self)
+
     def set_value(self, address, value, set_as_range=False):
         """ Set the value of one or more cells or ranges
 
         :param address: `str`, `AddressRange`, `AddressCell` or a tuple, list
-            or an iterable of these three
+            or an iterable of these three.  A `str` can be a defined name
         :param value: value to set.  This can be a value or a tuple/list
             which matches the shapes needed for the given address/addresses
         :param set_as_range: With a single range address and a list like value,
@@ -428,9 +455,10 @@ class ExcelCompiler:
         if list_like(value) and not set_as_range:
             value = tuple(flatten(value))
             if list_like(address):
-                address = (AddressCell(addr) for addr in flatten(address))
+                address = (self._create_address(addr, AddressCell)
+                           for addr in flatten(address))
             else:
-                address = flatten(AddressRange(address).resolve_range)
+                address = flatten(self._create_address(address).resolve_range)
             address = tuple(address)
             assert len(address) == len(value)
             for addr, val in zip(address, value):
@@ -438,7 +466,7 @@ class ExcelCompiler:
             return
 
         elif address not in self.cell_map:
-            address = AddressRange.create(address).address
+            address = str(self._create_address(address))
             assert address in self.cell_map, (
                 f'Address "{address}" not found in the cell map. Evaluate the '
                 'address, or an address that references it, to place it in the cell map.')
@@ -841,7 +869,7 @@ class ExcelCompiler:
         """ evaluate a cell or cells in the spreadsheet
 
         :param address: str, AddressRange, AddressCell or a tuple or list
-            or iterable of these three
+            or iterable of these three.  A str can be a defined name
         :return: evaluated value/values
         """
         if str(address) not in self.cell_map:
@@ -853,7 +881,10 @@ class ExcelCompiler:
                 return type(address)(
                     self._evaluate_non_iterative(c) for c in address)
 
-            address = AddressRange.create(address)
+            address = self._create_address(address)
+            if isinstance(address, AddressMultiAreaRange):
+                # a defined name can refer to more than one area
+                return tuple(self._evaluate_non_iterative(a) for a in address)
 
             # get the sheet if not specified
             if not address.has_sheet:
@@ -879,7 +910,7 @@ class ExcelCompiler:
                     8540bd0f-6e97-4483-bcf7-1b49cd50d123
 
         :param address: str, AddressRange, AddressCell or a tuple or list
-            or iterable of these three
+            or iterable of these three.  A str can be a defined name
         :param iterations: maximum number of iterations to compute. If not
             specified use the value from the workbook.
         :param tolerance: maximum change, if any calculated value changes by
@@ -1192,6 +1223,10 @@ class _CycleCell(_Cell):
 
 class _CompiledImporter:
     """Emulate the excel_wrapper for serialized files"""
+
+    # the defined names are not saved in the serialized files
+    defined_names = {}
+
     def __init__(self, filename, file_data):
         # take the workbook filename from the deserialized data if available
         # otherwise the passed in filename

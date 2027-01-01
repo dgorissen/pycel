@@ -33,6 +33,8 @@ Added
 * Added MEDIAN(), STDEV(), STDEV.S(), STDEV.P(), STDEVP(), VAR(), VAR.S(), VAR.P() and
   VARP() functions
 * Added SWITCH() function
+* Added defined names as addresses for ExcelCompiler.evaluate() and
+  ExcelCompiler.set_value() (#153)
 * Added ERF() with the optional upper_limit argument
 * Added RAND() and RANDBETWEEN() (thanks @jiboncom).  As with TODAY() and NOW(), a
   value is kept until the cell is reset or ExcelCompiler.recalculate() is called
@@ -49,6 +51,13 @@ Fixed
   the other criteria and lookup functions, which looked for the ``~`` as well
 * Fixed wildcards not matching text with a line break, and a criteria with a line
   break raising AttributeError
+* Fixed a quoted string that spells an error code being treated as that error, also for
+  a text cell or a saved text result (=ISERROR("#N/A") is FALSE) (#198, thanks @hunkyukang)
+* Fixed LARGE() and SMALL() to ignore a cell with a number stored as text
+* Fixed TEXT() returning #VALUE! for a format with a currency or locale tag, such as
+  "[$€-407]#,##0" or "[$-409]d-mmm-yy"
+* Fixed SUMIF(), SUMIFS(), AVERAGEIF(), AVERAGEIFS(), MAXIFS() and MINIFS() to ignore
+  the logical values in the cells they sum, average or compare
 * Fixed SLOPE(), INTERCEPT() and FORECAST() to ignore a pair in which a cell is empty,
   text or a logical value, instead of returning #VALUE!
 * Fixed formulas with a line break inside a string failing to compile
@@ -166,6 +175,8 @@ Fixed
   (ROUND(25,-1) is 30, not 20), as Excel does
 * Fixed TRUNC() dropping the last kept digit (TRUNC(19.99,2) is 19.99, not
   19.98) and raising OverflowError for a large num_digits (TRUNC(1.5,400))
+* Fixed SUMPRODUCT() returning a negative number or zero for positive integer
+  ranges when a product overflows a signed 64-bit integer (#274)
 * Fixed SUMPRODUCT() of whole numbers being ignored by SUM(), AVERAGE(), MAX(),
   COUNT(), SUMIF() and ISNUMBER(), because the result was a numpy integer
 * Fixed ROUND(), ROUNDUP(), ROUNDDOWN() and TRUNC() raising decimal.InvalidOperation

@@ -112,7 +112,7 @@ def averageifs(average_range, *args):
     if isinstance(coords, str):
         return coords
 
-    data = _numerics((average_range[r][c] for r, c in coords), keep_bools=True)
+    data = _numerics(average_range[r][c] for r, c in coords)
     if isinstance(data, str):
         return data
     if len(data) == 0:
@@ -388,7 +388,10 @@ def intercept(Y, X):
 def large(array, k):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   large-function-3af0af19-1190-42bb-bb8b-01672ec00a64
-    data = _numerics(array, to_number=coerce_to_number)
+    if not list_like(array):
+        # text is only taken as a number if it is the argument itself
+        array = coerce_to_number(array)
+    data = _numerics(array)
     if isinstance(data, str):
         return data
 
@@ -561,10 +564,7 @@ def maxifs(max_range, *args):
         if isinstance(coords, str):
             return coords
 
-        data = _numerics(
-            (max_range[r][c] for r, c in coords),
-            keep_bools=True
-        )
+        data = _numerics(max_range[r][c] for r, c in coords)
         # _numerics returns the first error code found in the range
         if isinstance(data, str):
             return data
@@ -622,10 +622,7 @@ def minifs(min_range, *args):
         if isinstance(coords, str):
             return coords
 
-        data = _numerics(
-            (min_range[r][c] for r, c in coords),
-            keep_bools=True
-        )
+        data = _numerics(min_range[r][c] for r, c in coords)
         # _numerics returns the first error code found in the range
         if isinstance(data, str):
             return data
@@ -892,7 +889,10 @@ def slope(Y, X):
 def small(array, k):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   small-function-17da8222-7c82-42b2-961b-14c45384df07
-    data = _numerics(array, to_number=coerce_to_number)
+    if not list_like(array):
+        # text is only taken as a number if it is the argument itself
+        array = coerce_to_number(array)
+    data = _numerics(array)
     if isinstance(data, str):
         return data
 

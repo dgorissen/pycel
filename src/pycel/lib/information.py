@@ -103,7 +103,7 @@ def islogical(value):
 def isna(value):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   is-functions-0f2d7971-6019-40a0-a171-f2d869135665
-    return value == NA_ERROR or isinstance(value, tuple)
+    return (value == NA_ERROR and value in ERROR_CODES) or isinstance(value, tuple)
 
 
 @excel_helper(cse_params=0, err_str_params=None)

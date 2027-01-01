@@ -34,8 +34,9 @@ from pycel.excelutil import (
     list_like,
     NA_ERROR,
     NULL_ERROR,
+    QuotedErrorText,
 )
-from pycel.excelwrapper import ExcelWrapper
+from pycel.excelwrapper import _OpxRange, ExcelWrapper
 
 
 # ::TODO:: need some rectangular ranges for testing
@@ -740,6 +741,69 @@ def test_multi_area_range_defined_name():
     assert (3, 10, 4) == excel_compiler.evaluate(output_addrs[0])
     excel_compiler.recalculate()
     assert (3, 10, 4) == excel_compiler.evaluate(output_addrs[0])
+
+
+@pytest.fixture
+def defined_names_wb():
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'] = 1
+    ws['A2'] = 2
+    ws['A3'] = '=A1+A2'
+    ws['B1'] = '=SUM(both)'
+    for name, attr_text in (
+            ('first', 'Sheet!$A$1'),
+            ('both', 'Sheet!$A$1:$A$2'),
+            ('together', 'Sheet!$A$3'),
+            ('areas', 'Sheet!$A$3,Sheet!$A$1:$A$2')):
+        wb.defined_names.append(DefinedName(name=name, attr_text=attr_text))
+    return wb
+
+
+@pytest.mark.parametrize('cycles', (False, True))
+def test_evaluate_defined_name(defined_names_wb, cycles):
+    excel_compiler = ExcelCompiler(excel=defined_names_wb, cycles=cycles)
+
+    assert 3 == excel_compiler.evaluate('together')
+    assert (1, 2) == excel_compiler.evaluate('both')
+    assert (3, (1, 2)) == excel_compiler.evaluate('areas')
+    assert [3, 1] == excel_compiler.evaluate(['together', 'Sheet!A1'])
+
+    with pytest.raises(ValueError, match='unknown is not a valid coordinate or range'):
+        excel_compiler.evaluate('unknown')
+
+
+def test_set_value_defined_name(defined_names_wb):
+    excel_compiler = ExcelCompiler(excel=defined_names_wb)
+    assert (3, 3) == excel_compiler.evaluate(('together', 'Sheet!B1'))
+
+    excel_compiler.set_value('first', 10)
+    assert (12, 12) == excel_compiler.evaluate(('together', 'Sheet!B1'))
+
+    excel_compiler.set_value('both', (3, 4))
+    assert (7, 7) == excel_compiler.evaluate(('together', 'Sheet!B1'))
+
+    excel_compiler.set_value('both', (4, 5), set_as_range=True)
+    assert 9 == excel_compiler.evaluate('Sheet!B1')
+
+    excel_compiler.set_value(['first', 'Sheet!A2'], [5, 6])
+    assert (11, 11) == excel_compiler.evaluate(('together', 'Sheet!B1'))
+
+    with pytest.raises(ValueError, match='both is not a valid coordinate'):
+        excel_compiler.set_value(['both'], [1])
+
+
+def test_defined_name_from_file(defined_names_wb, tmpdir):
+    excel_compiler = ExcelCompiler(excel=defined_names_wb)
+    assert 3 == excel_compiler.evaluate('together')
+
+    # the names are not saved in the serialized files
+    filename = os.path.join(str(tmpdir), 'defined_names.yml')
+    excel_compiler.to_file(filename)
+    excel_compiler = ExcelCompiler.from_file(filename)
+    assert 3 == excel_compiler.evaluate('Sheet!A3')
+    with pytest.raises(ValueError, match='together is not a valid coordinate or range'):
+        excel_compiler.evaluate('together')
 
 
 def test_unbounded_countifs():
@@ -1452,3 +1516,75 @@ def test_aggregates_logical_arguments_serialization(tmp_path, extension):
     compiler.to_file(path)
     from_file = ExcelCompiler.from_file(path)
     assert [from_file.evaluate(f'Sheet!B{row}') for row in (1, 2, 3)] == expected
+
+
+def test_quoted_error_text_to_file(tmp_path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'S'
+    ws['A1'] = 1
+    ws['B1'] = '="#N/A"'
+    ws['C1'] = '=IF(A1=1,B1,"x")'
+    compiler = ExcelCompiler(excel=wb)
+    assert compiler.evaluate('S!C1') == '#N/A'
+    compiler.trim_graph(['S!A1'], ['S!C1'])
+    path = str(tmp_path / 'quoted.yml')
+    compiler.to_file(path)
+    assert '#N/A' in Path(path).read_text()
+    assert ExcelCompiler.from_file(path).evaluate('S!C1') == '#N/A'
+
+
+def test_saved_error_text_is_not_an_error(tmp_path):
+    # Cached string values and literal text cells spelling an error code
+    # are text; a real error cell stays an error.
+    for data_type, expected in (('s', QuotedErrorText), ('e', str)):
+        cell = mock.Mock(value='#N/A', data_type=data_type)
+        assert type(_OpxRange.cell_value(cell)) is expected
+
+    wb = Workbook()
+    ws = wb.active
+    ws['A1'] = '#N/A'
+    ws['A1'].data_type = 's'
+    ws['B1'] = '=ISERROR(A1)'
+    ws['C1'] = '#DIV/0!'
+    ws['C1'].data_type = 'e'
+    ws['D1'] = '=ISERROR(C1)'
+    path = str(tmp_path / 'saved.xlsx')
+    wb.save(path)
+    compiler = ExcelCompiler(path)
+    assert compiler.evaluate('Sheet!B1') is False
+    assert compiler.evaluate('Sheet!D1') is True
+
+
+@pytest.mark.parametrize('extension', ('yml', 'json', 'pkl'))
+def test_quoted_error_text_survives_reload(tmp_path, extension):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'My Sheet'
+    ws['A1'] = '#N/A'
+    ws['A1'].data_type = 's'
+    ws['A2'] = '="#N/A"'
+    ws['A3'] = '#N/A'
+    ws['A3'].data_type = 'e'
+    ws['A4'] = 1
+    ws['B1'] = '=ISERROR(A1)'
+    ws['B2'] = '=IF(A4=1,ISERROR(A2))'
+    ws['B3'] = '=ISERROR(A3)'
+    ws['B4'] = '=IF(A4=1,SUMPRODUCT(--ISERROR(A1:A3)))'
+    outputs = [f'My Sheet!B{row}' for row in (1, 2, 3, 4)]
+    expected = [False, False, True, 1]
+
+    compiler = ExcelCompiler(excel=wb)
+    assert [compiler.evaluate(output) for output in outputs] == expected
+    # A2 does not depend on the inputs, so it is reduced to a value
+    compiler.trim_graph(['My Sheet!A1', 'My Sheet!A3', 'My Sheet!A4'], outputs)
+
+    # reload twice, to check that a reloaded model saves the same way
+    for name in ('first', 'second'):
+        path = str(tmp_path / f'{name}.{extension}')
+        compiler.to_file(path)
+        compiler = ExcelCompiler.from_file(path)
+        # a change of input makes the outputs calculate again
+        compiler.set_value('My Sheet!A4', 0)
+        compiler.set_value('My Sheet!A4', 1)
+        assert [compiler.evaluate(output) for output in outputs] == expected

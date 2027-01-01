@@ -367,8 +367,8 @@ class TestVariousIfsSizing:
         (99, 1, 99),
         ('99', 1, 99),
         ('99.9', 1, 99.9),
-        (['99', 9], 1, 99),
-        (['99.9', 9], 1, 99.9),
+        (['99', 9], 1, 9),
+        (['99.9', 9], 2, NUM_ERROR),
         ([3, 1, 2], None, NUM_ERROR),
         ([3, 1, 2], 0, NUM_ERROR),
         ([3, 1, 2], 4, NUM_ERROR),
@@ -376,7 +376,7 @@ class TestVariousIfsSizing:
         ([3, 1, 'aa'], 3, NUM_ERROR),
         ([3, 1, True], 1, 3),
         ([3, 1, True], 3, NUM_ERROR),
-        ([3, 1, '2'], 2, 2),
+        ([3, 1, '2'], 2, 1),
         ([3, 1, REF_ERROR], 1, REF_ERROR),
     )
 )
@@ -603,8 +603,8 @@ def test_max_min(data, max_expected, min_expected):
         (99, 1, 99),
         ('99', 1, 99),
         ('99.9', 1, 99.9),
-        (['99', 999], 1, 99),
-        (['99.9', 999], 1, 99.9),
+        (['99', 999], 1, 999),
+        (['99.9', 999], 2, NUM_ERROR),
         ([3, 1, 2], None, NUM_ERROR),
         ([3, 1, 2], 0, NUM_ERROR),
         ([3, 1, 2], 4, NUM_ERROR),
@@ -612,7 +612,7 @@ def test_max_min(data, max_expected, min_expected):
         ([3, 1, 'aa'], 3, NUM_ERROR),
         ([3, 1, True], 1, 1),
         ([3, 1, True], 3, NUM_ERROR),
-        ([3, 1, '2'], 2, 2),
+        ([3, 1, '2'], 2, 3),
         ([3, 1, REF_ERROR], 1, REF_ERROR),
     )
 )
@@ -680,6 +680,25 @@ def test_countif_wildcard_mixed_types(rng, criteria, expected):
 def test_ifs_error_cells_propagate(func, op_range, expected):
     rng = ((1, 1, 1), )
     assert func(op_range, rng, 1) == expected
+
+
+@pytest.mark.parametrize(
+    'values, criteria, expected', (
+        # values, criteria, (sumifs, averageifs, maxifs, minifs)
+        ((10, True, False, '30', None, -3), '>0', (7, 3.5, 10, -3)),
+        ((10, True, False, '30', None, -3), '<4', (10, 10, 10, 10)),
+        ((10, True, False, '30', None, -3), '>1', (-3, -3, -3, -3)),
+        ((10, True, False, '30', None, -3), 2, (0, DIV0, 0, 0)),
+        ((True, False, None, 'a', '5', True), '>0', (0, DIV0, 0, 0)),
+    )
+)
+def test_ifs_ignore_logical_values(values, criteria, expected):
+    rng = ((1, 2, 3, 4, 5, 6), )
+    results = tuple(
+        func((values, ), rng, criteria)
+        for func in (sumifs, averageifs, maxifs, minifs)
+    )
+    assert results == expected
 
 
 def test_maxifs_odd_args_len():

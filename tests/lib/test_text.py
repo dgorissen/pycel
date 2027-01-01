@@ -681,6 +681,18 @@ def test_substitute(text, old_text, new_text, instance_num, expected):
         (5, '[Color57]0', VALUE_ERROR),
         (5, '[Pink]0', VALUE_ERROR),
 
+        # currency symbol and locale id, as Excel stores them in number formats
+        (1234, '[$$-409]#,##0', '$1,234'),
+        (-1234, '[$$-409]#,##0', '-$1,234'),
+        (1234.5, '#,##0.00 [$€-407]', '1,234.50 €'),
+        (5, '[$USD] 0', 'USD 5'),
+        (5, '[$€-x-euro2] 0', '€ 5'),
+        (45000, '[$-407]mmmm', VALUE_ERROR),
+        (5, '[$£-809]0;[Red]-[$£-809]0', '£5'),
+        (45000, '[$-409]d-mmm-yy', '15-Mar-23'),
+        (45000, '[$-F409]dddd', 'Wednesday'),
+        (0.75, '[$-409]h:mm AM/PM;@', '6:00 PM'),
+
         # scientific notation
         (12345.678, '0.00E+00', '1.23E+04'),
         (0.000123, '0.00E+00', '1.23E-04'),
