@@ -47,6 +47,8 @@ from pycel.lib.stats import (
     median,
     min_,
     minifs,
+    mode,
+    mode_sngl,
     norm_dist,
     norm_inv,
     norm_s_dist,
@@ -55,7 +57,16 @@ from pycel.lib.stats import (
     norminv,
     normsdist,
     normsinv,
+    percentile,
+    percentile_exc,
+    percentile_inc,
     permut,
+    quartile,
+    quartile_exc,
+    quartile_inc,
+    rank,
+    rank_avg,
+    rank_eq,
     slope,
     small,
     stdev,
@@ -805,3 +816,96 @@ def test_variance(data, sample, population):
         assert function(data) == pytest.approx(root(sample))
     for function in (stdev_p, stdevp):
         assert function(data) == pytest.approx(root(population))
+
+
+@pytest.mark.parametrize(
+    'k, inclusive, exclusive', (
+        (0, 1, NUM_ERROR),
+        (0.1, 1.3, NUM_ERROR),
+        (0.25, 1.75, 1.25),
+        (0.3, 1.9, 1.5),
+        (0.5, 2.5, 2.5),
+        (0.8, 3.4, 4),
+        (1, 4, NUM_ERROR),
+        (-0.1, NUM_ERROR, NUM_ERROR),
+        (1.1, NUM_ERROR, NUM_ERROR),
+        ('50%', 2.5, 2.5),
+        ('x', VALUE_ERROR, VALUE_ERROR),
+        (DIV0, DIV0, DIV0),
+    )
+)
+def test_percentile(k, inclusive, exclusive):
+    data = ((3, None), (1, 'x'), (4, True), (2, '9'))
+    for function in (percentile, percentile_inc):
+        result = function(data, k)
+        assert result == inclusive or result == pytest.approx(inclusive)
+    result = percentile_exc(data, k)
+    assert result == exclusive or result == pytest.approx(exclusive)
+
+
+@pytest.mark.parametrize(
+    'quart, inclusive, exclusive', (
+        (0, 1, NUM_ERROR),
+        (1, 1.75, 1.25),
+        (1.9, 1.75, 1.25),
+        (2, 2.5, 2.5),
+        (3, 3.25, 3.75),
+        (4, 4, NUM_ERROR),
+        (5, NUM_ERROR, NUM_ERROR),
+        (-0.5, NUM_ERROR, NUM_ERROR),
+        (-1, NUM_ERROR, NUM_ERROR),
+    )
+)
+def test_quartile(quart, inclusive, exclusive):
+    data = ((3, 1), (4, 2))
+    assert quartile(data, quart) == quartile_inc(data, quart) == inclusive
+    assert quartile_exc(data, quart) == exclusive
+
+
+@pytest.mark.parametrize(
+    'function', (percentile, percentile_inc, percentile_exc, quartile, quartile_exc)
+)
+def test_percentile_errors_and_arrays(function):
+    assert function(((None, 'x'), ), 0.5) == NUM_ERROR
+    assert function(((1, NA_ERROR), ), 0.5) == NA_ERROR
+    assert function(((7, ), ), 1.1 if function is percentile else 9) == NUM_ERROR
+    data = ((1, 2, 3, 4, 5), )
+    assert function(data, ((0.25, 1), )) == ((function(data, 0.25), function(data, 1)), )
+
+
+@pytest.mark.parametrize(
+    'number, order, first, average', (
+        (7, 0, 1, 1),
+        (3.5, 0, 2, 2.5),
+        (1, 0, 5, 5),
+        (1, 1, 1, 1),
+        (3.5, 1, 3, 3.5),
+        (7, True, 5, 5),
+        ('7', None, 1, 1),
+        (2.5, 0, NA_ERROR, NA_ERROR),
+        ('x', 0, VALUE_ERROR, VALUE_ERROR),
+        (DIV0, 0, DIV0, DIV0),
+    )
+)
+def test_rank(number, order, first, average):
+    ref = ((7, 'x'), (3.5, None), (3.5, True), (1, '9'), (2, ''))
+    assert rank(number, ref, order) == rank_eq(number, ref, order) == first
+    assert rank_avg(number, ref, order) == average
+
+
+def test_rank_error_in_ref():
+    assert rank(1, ((1, NUM_ERROR), )) == NUM_ERROR
+
+
+@pytest.mark.parametrize(
+    'args, expected', (
+        ((((5.6, 4, 4, 3, 2, 4), ), ), 4),
+        ((((1, 2, 2, 1), ), ), 1),
+        ((((2, None, 'x', True, 1), ), 1), 1),
+        ((((1, 2, 3), ), ), NA_ERROR),
+        ((((None, 'x'), ), ), NA_ERROR),
+        ((((1, 1, DIV0), ), ), DIV0),
+    )
+)
+def test_mode(args, expected):
+    assert mode(*args) == mode_sngl(*args) == expected

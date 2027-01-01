@@ -38,6 +38,8 @@ Added
 * Added SWITCH() function
 * Added defined names as addresses for ExcelCompiler.evaluate() and
   ExcelCompiler.set_value() (#153)
+* Added RANK(), RANK.EQ(), RANK.AVG(), PERCENTILE(), PERCENTILE.INC(), PERCENTILE.EXC(),
+  QUARTILE(), QUARTILE.INC(), QUARTILE.EXC(), MODE() and MODE.SNGL()
 * Added ERF() with the optional upper_limit argument
 * Added RAND() and RANDBETWEEN() (thanks @jiboncom).  As with TODAY() and NOW(), a
   value is kept until the cell is reset or ExcelCompiler.recalculate() is called
