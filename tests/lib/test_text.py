@@ -525,6 +525,9 @@ def test_substitute(text, old_text, new_text, instance_num, expected):
         (0, 'GENERAL', '0'),
         (1234567, 'General', '1234567'),
         (123456789012, 'General', '1.23457E+11'),
+        # rounding adds a digit, which no longer fits in 11 characters
+        (99999999999.5, 'General', '1E+11'),
+        (999999999999, 'General', '1E+12'),
         (True, 'General', 'TRUE'),
         ('abc', 'General', 'abc'),
         (-2.5, 'General\" kg\"', '-2.5 kg'),
@@ -746,6 +749,8 @@ def test_substitute(text, old_text, new_text, instance_num, expected):
         (5, '0E+', VALUE_ERROR),
         (5, 'E+0', VALUE_ERROR),
         (5, '0E+0E+0', VALUE_ERROR),
+        (5, '0E+0 0', VALUE_ERROR),
+        (12345, '0E+0,', '1E+4'),
         (5, '0.00%E+00', VALUE_ERROR),
         (5, '[Red]0E+0', VALUE_ERROR),
         (5, '0E+0;[Red]-0E+0', VALUE_ERROR),

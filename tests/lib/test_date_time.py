@@ -342,6 +342,7 @@ def test_datevalue(value, expected):
         (date(1900, 1, 31), 1, 59),
         (date(1900, 1, 31), -1, NUM_ERROR),
         (date(9999, 12, 31), 1, NUM_ERROR),
+        (date(2011, 1, 31), 'x', VALUE_ERROR),
     )
 )
 def test_edate(start_date, months, expected):
@@ -711,6 +712,8 @@ def test_days360(start_date, end_date, us_result, eu_result):
         ('x', 40575, False, VALUE_ERROR),
         (40573, 'x', False, VALUE_ERROR),
         (40573, 40575, 'x', VALUE_ERROR),
+        (40573, 40575, 'true', 1),
+        (40573, 40575, '1', 1),
         (NUM_ERROR, 40575, False, NUM_ERROR),
     )
 )
