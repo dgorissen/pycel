@@ -1554,3 +1554,37 @@ def test_saved_error_text_is_not_an_error(tmp_path):
     compiler = ExcelCompiler(path)
     assert compiler.evaluate('Sheet!B1') is False
     assert compiler.evaluate('Sheet!D1') is True
+
+
+@pytest.mark.parametrize('extension', ('yml', 'json', 'pkl'))
+def test_quoted_error_text_survives_reload(tmp_path, extension):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'My Sheet'
+    ws['A1'] = '#N/A'
+    ws['A1'].data_type = 's'
+    ws['A2'] = '="#N/A"'
+    ws['A3'] = '#N/A'
+    ws['A3'].data_type = 'e'
+    ws['A4'] = 1
+    ws['B1'] = '=ISERROR(A1)'
+    ws['B2'] = '=IF(A4=1,ISERROR(A2))'
+    ws['B3'] = '=ISERROR(A3)'
+    ws['B4'] = '=IF(A4=1,SUMPRODUCT(--ISERROR(A1:A3)))'
+    outputs = [f'My Sheet!B{row}' for row in (1, 2, 3, 4)]
+    expected = [False, False, True, 1]
+
+    compiler = ExcelCompiler(excel=wb)
+    assert [compiler.evaluate(output) for output in outputs] == expected
+    # A2 does not depend on the inputs, so it is reduced to a value
+    compiler.trim_graph(['My Sheet!A1', 'My Sheet!A3', 'My Sheet!A4'], outputs)
+
+    # reload twice, to check that a reloaded model saves the same way
+    for name in ('first', 'second'):
+        path = str(tmp_path / f'{name}.{extension}')
+        compiler.to_file(path)
+        compiler = ExcelCompiler.from_file(path)
+        # a change of input makes the outputs calculate again
+        compiler.set_value('My Sheet!A4', 0)
+        compiler.set_value('My Sheet!A4', 1)
+        assert [compiler.evaluate(output) for output in outputs] == expected
