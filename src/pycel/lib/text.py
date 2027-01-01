@@ -33,6 +33,9 @@ from pycel.lib.function_helpers import excel_helper
 
 RE_MULTI_SPACE = re.compile(' +')
 
+# the most characters a cell can contain
+MAX_CELL_LENGTH = 32767
+
 
 class TextFormat:
     Element = collections.namedtuple('Element', 'position code next_code char')
@@ -643,9 +646,11 @@ def char(number):
     return _char_1252(number)
 
 
-# def clean(text):
-# Excel reference: https://support.microsoft.com/en-us/office/
-#   clean-function-26f3d7c5-475f-4a9c-90e5-4b8ba987ba41
+@excel_helper(cse_params=0, str_params=0)
+def clean(text):
+    # Excel reference: https://support.microsoft.com/en-us/office/
+    #   clean-function-26f3d7c5-475f-4a9c-90e5-4b8ba987ba41
+    return ''.join(x for x in text if x >= ' ')
 
 
 @excel_helper(cse_params=0, str_params=0)
@@ -793,9 +798,12 @@ def mid(text, start_num, num_chars):
     #   phonetic-function-9a329dac-0c0f-42f8-9a55-639086988554
 
 
-# def proper(text):
+@excel_helper(cse_params=0, str_params=0)
+def proper(text):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   proper-function-52a5a283-e8b2-49be-8506-b2887b889f94
+    # title() also starts a new word after a digit or an apostrophe
+    return text.title()
 
 
 @excel_helper(cse_params=-1, number_params=(1, 2), str_params=(0, 3))
@@ -814,9 +822,14 @@ def replace(old_text, start_num, num_chars, new_text):
     #   replace-replaceb-functions-8d799074-2425-4a8a-84bc-82472868878a
 
 
-# def rept(text):
+@excel_helper(cse_params=(0, 1), number_params=1, str_params=0)
+def rept(text, number_times):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   rept-function-04c4d778-e712-43b4-9c15-d656582bb061
+    number_times = int(number_times)
+    if number_times < 0 or len(text) * number_times > MAX_CELL_LENGTH:
+        return VALUE_ERROR
+    return text * number_times
 
 
 @excel_helper(cse_params=(0, 1), number_params=1, str_params=0)
@@ -898,9 +911,28 @@ def text(text_value, value_format):
     return TextFormat(value_format).format_value(text_value)
 
 
-# def textjoin(text):
+@excel_helper(cse_params=1)
+def textjoin(delimiter, ignore_empty, *args):
     # Excel reference: https://support.microsoft.com/en-us/office/
     #   textjoin-function-357b449a-ec91-49d0-80c3-0e8fc845691c
+    if isinstance(ignore_empty, str):
+        ignore_empty = {'TRUE': True, 'FALSE': False}.get(
+            ignore_empty.upper(), coerce_to_number(ignore_empty))
+        if isinstance(ignore_empty, str):
+            return VALUE_ERROR
+
+    texts = tuple(coerce_to_string(x) for x in flatten(args))
+    if ignore_empty:
+        texts = tuple(x for x in texts if x)
+
+    # if there are several delimiters, they are used in turn
+    delimiters = tuple(coerce_to_string(x) for x in flatten(delimiter))
+    result = ''
+    for i, item in enumerate(texts):
+        if i > 0:
+            result += delimiters[(i - 1) % len(delimiters)]
+        result += item
+    return result if len(result) <= MAX_CELL_LENGTH else VALUE_ERROR
 
 
 @excel_helper(cse_params=0, str_params=0)

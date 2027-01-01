@@ -20,6 +20,7 @@ from pycel.excelutil import (
 from pycel.lib.function_helpers import load_to_test_module
 from pycel.lib.text import (
     char,
+    clean,
     code,
     concat,
     concatenate,
@@ -29,10 +30,13 @@ from pycel.lib.text import (
     len_,
     lower,
     mid,
+    proper,
     replace,
+    rept,
     right,
     substitute,
     text as text_func,
+    textjoin,
     trim,
     unichar,
     unicode,
@@ -976,3 +980,70 @@ def test_value(param, expected):
 )
 def test_len_(param, expected):
     assert len_(param) == expected
+
+
+@pytest.mark.parametrize(
+    'value, expected', (
+        # the examples of the Excel documentation
+        ('this is a TITLE', 'This Is A Title'),
+        ('2-way street', '2-Way Street'),
+        ('76BudGet', '76Budget'),
+
+        ("don't", "Don'T"),
+        ('élan', 'Élan'),
+        (12.5, '12.5'),
+        (True, 'True'),
+        (None, ''),
+        (DIV0, DIV0),
+        ((('a', 'b'), ), (('A', 'B'), )),
+    )
+)
+def test_proper(value, expected):
+    assert proper(value) == expected
+
+
+@pytest.mark.parametrize(
+    'value, number, expected', (
+        ('ab', 3, 'ababab'),
+        ('ab', 2.9, 'abab'),
+        ('ab', 0, ''),
+        ('ab', '2', 'abab'),
+        ('ab', -1, VALUE_ERROR),
+        ('ab', 'x', VALUE_ERROR),
+        (1.5, 2, '1.51.5'),
+        (None, 5, ''),
+        ('a', 32767, 'a' * 32767),
+        ('a', 32768, VALUE_ERROR),
+        (DIV0, 2, DIV0),
+        ('*', ((1, 2), ), (('*', '**'), )),
+    )
+)
+def test_rept(value, number, expected):
+    assert rept(value, number) == expected
+
+
+@pytest.mark.parametrize(
+    'args, expected', (
+        ((', ', True, 'a', 'b'), 'a, b'),
+        ((',', True, (('a', None), ('', 1.5), (True, 0)), 'z'), 'a,1.5,TRUE,0,z'),
+        ((',', False, (('a', None), ('', 1.5)), 'z'), 'a,,,1.5,z'),
+        ((((',', ';'), ), True, ((1, 2, 3, 4), )), '1,2;3,4'),
+        ((None, True, 'a', 'b'), 'ab'),
+        ((0, True, 'a', 'b'), 'a0b'),
+        ((',', 1, 'a', None, 'b'), 'a,b'),
+        ((',', 'false', 'a', None, 'b'), 'a,,b'),
+        ((',', None, 'a', None, 'b'), 'a,,b'),
+        ((',', 'x', 'a'), VALUE_ERROR),
+        ((',', True, None), ''),
+        ((',', True, 'a' * 20000, 'b' * 20000), VALUE_ERROR),
+        ((',', True, 'a', ((1, NA_ERROR), )), NA_ERROR),
+    )
+)
+def test_textjoin(args, expected):
+    assert textjoin(*args) == expected
+
+
+def test_clean():
+    assert clean('a\nb\tc\x07 é') == 'abc é'
+    assert clean(1.5) == '1.5'
+    assert clean(DIV0) == DIV0

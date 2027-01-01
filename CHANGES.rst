@@ -41,6 +41,7 @@ Added
 * Added RANK(), RANK.EQ(), RANK.AVG(), PERCENTILE(), PERCENTILE.INC(), PERCENTILE.EXC(),
   QUARTILE(), QUARTILE.INC(), QUARTILE.EXC(), MODE() and MODE.SNGL()
 * Added ERF() with the optional upper_limit argument
+* Added PROPER(), REPT(), TEXTJOIN() and CLEAN()
 * Added RAND() and RANDBETWEEN() (thanks @jiboncom).  As with TODAY() and NOW(), a
   value is kept until the cell is reset or ExcelCompiler.recalculate() is called
 
