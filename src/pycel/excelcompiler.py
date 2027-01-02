@@ -222,7 +222,7 @@ class ExcelCompiler:
                          if os.path.exists(filename) else None)
 
         if not is_json:
-            with open(filename, 'w') as f:
+            with open(filename, 'w', encoding='utf-8') as f:
                 ymlo = YAML()
                 ymlo.width = 120
                 # Quoted error text serializes as a plain string
@@ -232,7 +232,7 @@ class ExcelCompiler:
                         str(data)))
                 ymlo.dump(extra_data, f)
         else:
-            with open(filename, 'w') as f:
+            with open(filename, 'w', encoding='utf-8') as f:
                 json.dump(extra_data, f, indent=4)
 
         del extra_data['cell_map']
@@ -252,7 +252,7 @@ class ExcelCompiler:
             if not filename.endswith('.json'):  # pragma: no branch
                 filename += '.json'
 
-        with open(filename, 'r') as f:
+        with open(filename, 'r', encoding='utf-8') as f:
             data = YAML().load(f)
 
         excel = _CompiledImporter(filename, data)
