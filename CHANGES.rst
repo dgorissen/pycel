@@ -201,6 +201,10 @@ Fixed
 * Fixed ROUND(), ROUNDUP(), ROUNDDOWN() and TRUNC() raising decimal.InvalidOperation
   with numpy 2 for the result of SUMPRODUCT(), SLOPE(), INTERCEPT(), FORECAST(),
   TREND() or LINEST()
+* Fixed ExcelCompiler.to_file() and from_file() using the locale encoding for the
+  yaml and json files.  On Windows, to_file() raised UnicodeEncodeError for a sheet
+  name or text outside cp1252, such as Chinese, and wrote other non-ASCII text in a
+  file that is not UTF-8.  The files are now always UTF-8
 
 Security
 --------

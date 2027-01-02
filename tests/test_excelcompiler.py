@@ -91,6 +91,33 @@ def test_round_trip_through_json_yaml_and_pickle(excel_compiler, fixture_xls_pat
     assert -0.00331 == round(excel_compiler.evaluate('Sheet1!D1'), 5)
 
 
+@pytest.mark.parametrize('file_types', (('pkl', 'yml'), ('yaml', ), ('json', )))
+def test_round_trip_non_ascii_text(tmp_path, file_types):
+    # the text files are UTF-8 whatever the locale encoding (cp1252 on Windows)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = '数据'
+    ws['A1'] = 2
+    ws['A2'] = '=A1*3'
+    ws['B1'] = 'café €'
+    filename = str(tmp_path / 'non_ascii.xlsx')
+    wb.save(filename)
+
+    excel_compiler = ExcelCompiler(filename)
+    excel_compiler.evaluate('数据!A2')
+    excel_compiler.evaluate('数据!B1')
+    excel_compiler.to_file(file_types=file_types)
+
+    text_name = f'{filename}.{file_types[-1]}'
+    with open(text_name, 'rb') as f:
+        text = f.read().decode('utf-8')
+    assert '数据' in text or '\\u6570\\u636e' in text
+
+    excel_compiler = ExcelCompiler.from_file(text_name)
+    assert excel_compiler.evaluate('数据!A2') == 6
+    assert excel_compiler.evaluate('数据!B1') == 'café €'
+
+
 def test_filename_ext(excel_compiler, fixture_xls_path):
     excel_compiler.evaluate('Sheet1!D1')
     excel_compiler.extra_data = {1: 3}
